@@ -426,6 +426,20 @@
    "solution": "import numpy as np\nfrom qc import Rx, channels\n\ndef infidelity(n, eps, kind):\n    rho = np.diag([1.0, 0.0]).astype(complex)\n    if kind == \"coherent\":\n        U = np.linalg.matrix_power(Rx(eps), n)\n        rho = U @ rho @ U.conj().T\n    else:\n        ks = channels.bit_flip(np.sin(eps / 2) ** 2)\n        for _ in range(n):\n            rho = sum(K @ rho @ K.conj().T for K in ks)\n    return float(np.real(rho[1, 1]))",
    "starter": "import numpy as np\n\ndef infidelity(n, eps, kind):\n    return 0.0",
    "tests": "import numpy as np\neps = 0.01\ncheck(np.isclose(infidelity(1, eps, \"coherent\"), infidelity(1, eps, \"stochastic\")), \"same error after one step\")\nr_c = infidelity(100, eps, \"coherent\") / infidelity(10, eps, \"coherent\")\nr_s = infidelity(100, eps, \"stochastic\") / infidelity(10, eps, \"stochastic\")\ncheck(90 < r_c < 101, \"coherent: 10 times the steps, about 100 times the error\")\ncheck(9 < r_s < 10.1, \"stochastic: 10 times the steps, about 10 times the error\")\ncheck(infidelity(100, eps, \"coherent\") > 9 * infidelity(100, eps, \"stochastic\"), \"after 100 steps the coherent error is about n = 100 times worse\")"
+  },
+  {
+   "id": "23-quantum-error-correction-stabilizers-ex3",
+   "title": "Syndromes from the symplectic product",
+   "solution": "def commutes(a, b):\n    anti = 0\n    for p, q in zip(a, b):\n        if p != \"I\" and q != \"I\" and p != q:\n            anti ^= 1                     # different non-identity Paulis anticommute\n    return anti == 0\n\ndef syndrome(stabilizers, error):\n    return [0 if commutes(s, error) else 1 for s in stabilizers]",
+   "starter": "def commutes(a, b):\n    return True\n\ndef syndrome(stabilizers, error):\n    return [0] * len(stabilizers)",
+   "tests": "check(commutes(\"XX\", \"ZZ\"), \"XX and ZZ commute (two anticommuting positions)\")\ncheck(not commutes(\"XI\", \"ZI\"), \"X and Z anticommute\")\ncheck(commutes(\"XYZ\", \"XYZ\"), \"everything commutes with itself\")\nsteane = [\"IIIXXXX\", \"IXXIIXX\", \"XIXIXIX\", \"IIIZZZZ\", \"IZZIIZZ\", \"ZIZIZIZ\"]\ncheck(all(commutes(a, b) for a in steane for b in steane), \"Steane stabilizers commute pairwise\")\ncheck(syndrome(steane, \"IIIIIIX\") == [0, 0, 0, 1, 1, 1], \"X on qubit 6: Z checks read 111 = binary 7\")\ncheck(syndrome(steane, \"IIZIIII\") == [0, 1, 1, 0, 0, 0], \"Z on qubit 2: X checks read 011 = binary 3\")\ncheck(syndrome(steane, \"IIIZZZZ\") == [0] * 6, \"a stabilizer has trivial syndrome\")"
+  },
+  {
+   "id": "23-quantum-error-correction-stabilizers-ex4",
+   "title": "Find the distance of a stabilizer code",
+   "solution": "import numpy as np, itertools\n\ndef to_vec(p):\n    n = len(p)\n    v = np.zeros(2 * n, dtype=np.uint8)\n    for i, c in enumerate(p):\n        v[i] = c in \"XY\"; v[n + i] = c in \"ZY\"\n    return v\n\ndef gf2_rank(M):\n    M = M.copy() % 2; r = 0\n    for c in range(M.shape[1]):\n        piv = next((i for i in range(r, M.shape[0]) if M[i, c]), None)\n        if piv is None:\n            continue\n        M[[r, piv]] = M[[piv, r]]\n        for i in range(M.shape[0]):\n            if i != r and M[i, c]:\n                M[i] ^= M[r]\n        r += 1\n    return r\n\ndef code_distance(stabilizers, max_weight=4):\n    n = len(stabilizers[0])\n    S = np.array([to_vec(s) for s in stabilizers])\n    rS = gf2_rank(S)\n    def commutes_all(v):\n        return all(((s[:n] @ v[n:] + s[n:] @ v[:n]) % 2) == 0 for s in S)\n    for w in range(1, max_weight + 1):\n        for support in itertools.combinations(range(n), w):\n            for paulis in itertools.product(\"XYZ\", repeat=w):\n                p = [\"I\"] * n\n                for q, c in zip(support, paulis):\n                    p[q] = c\n                v = to_vec(\"\".join(p))\n                if commutes_all(v) and gf2_rank(np.vstack([S, v])) > rS:\n                    return w\n    return None",
+   "starter": "import numpy as np\n\ndef code_distance(stabilizers, max_weight=4):\n    return 0",
+   "tests": "check(code_distance([\"ZZI\", \"IZZ\"]) == 1, \"bit-flip code: distance 1 (Z_0 is logical)\")\ncheck(code_distance([\"XZZXI\", \"IXZZX\", \"XIXZZ\", \"ZXIXZ\"]) == 3, \"five-qubit code: distance 3\")\ncheck(code_distance([\"IIIXXXX\", \"IXXIIXX\", \"XIXIXIX\", \"IIIZZZZ\", \"IZZIIZZ\", \"ZIZIZIZ\"]) == 3, \"Steane code: distance 3\")\ncheck(code_distance([\"ZZIIIIIII\", \"IZZIIIIII\", \"IIIZZIIII\", \"IIIIZZIII\", \"IIIIIIZZI\", \"IIIIIIIZZ\", \"XXXXXXIII\", \"IIIXXXXXX\"]) == 3, \"Shor code: distance 3\")\ncheck(code_distance([\"XXXX\", \"ZZZZ\"]) == 2, \"[[4,2,2]] code: distance 2 (detects one error)\")"
   }
  ],
  "challenges": [
@@ -897,6 +911,26 @@
    "max": 2,
    "locked": "",
    "solution": "ry(pi/3) q[0];\ncx q[0],q[1];",
+   "coupling": ""
+  },
+  {
+   "id": "23-quantum-error-correction-stabilizers-ch1",
+   "n": 3,
+   "target": "qasm:qreg q[3]; cx q[0],q[1]; cx q[0],q[2];",
+   "gates": "cx,h,x",
+   "max": 2,
+   "locked": "",
+   "solution": "cx q[0],q[1];\ncx q[0],q[2];",
+   "coupling": ""
+  },
+  {
+   "id": "23-quantum-error-correction-stabilizers-ch2",
+   "n": 5,
+   "target": "state:0.852524|00011>+0.522687|11111>",
+   "gates": "cx,ccx,x",
+   "max": 12,
+   "locked": "ry(1.1) q[0]; cx q[0],q[1]; cx q[0],q[2]; x q[1];",
+   "solution": "cx q[0],q[3];\ncx q[1],q[3];\ncx q[1],q[4];\ncx q[2],q[4];\nx q[4];\nccx q[3],q[4],q[0];\nx q[4];\nx q[3];\nccx q[3],q[4],q[2];\nx q[3];\nccx q[3],q[4],q[1];",
    "coupling": ""
   }
  ]

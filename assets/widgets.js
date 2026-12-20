@@ -1031,4 +1031,60 @@
     b.querySelectorAll("input,select").forEach((x) => x.addEventListener("input", () => { if (x.classList.contains("cb-ch")) n = 1; draw(); }));
     document.addEventListener("cu-theme", draw); draw();
   };
+  W.stabcode = function (el) {
+    const b = head(el, "Stabilizer code playground",
+      "Click a data qubit to cycle its error I → X → Z → Y. The stabilizers that anticommute with the error flip to −1: that is the syndrome, all that error correction gets to see. A minimum-weight lookup decoder picks a correction. If correction × error is a stabilizer, the logical state is untouched; if it is a logical operator, the code has failed silently.");
+    const CODES = {
+      rep3: { name: "3-qubit bit-flip code [[3,1,1]] (corrects one X)", n: 3, S: ["ZZI", "IZZ"], LX: "XXX", LZ: "ZII" },
+      five: { name: "five-qubit code [[5,1,3]]", n: 5, S: ["XZZXI", "IXZZX", "XIXZZ", "ZXIXZ"], LX: "XXXXX", LZ: "ZZZZZ" },
+      steane: { name: "Steane code [[7,1,3]]", n: 7, S: ["IIIXXXX", "IXXIIXX", "XIXIXIX", "IIIZZZZ", "IZZIIZZ", "ZIZIZIZ"], LX: "XXXXXXX", LZ: "ZZZZZZZ" },
+      shor: { name: "Shor code [[9,1,3]]", n: 9, S: ["ZZIIIIIII", "IZZIIIIII", "IIIZZIIII", "IIIIZZIII", "IIIIIIZZI", "IIIIIIIZZ", "XXXXXXIII", "IIIXXXXXX"], LX: "ZZZZZZZZZ", LZ: "XXXXXXXXX" },
+    };
+    b.innerHTML = `<div class="w-row">code <select class="sc-code">${Object.entries(CODES).map(([k, c]) => `<option value="${k}"${k === "steane" ? " selected" : ""}>${c.name}</option>`).join("")}</select>
+      <button class="btn small ghost sc-clr">clear errors</button><button class="btn small ghost sc-rnd">random weight-2 error</button></div>
+      <div class="sc-q" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"></div><div class="sc-tab"></div><div class="sc-read w-read"></div>`;
+    const toV = (str) => { const n = str.length, v = new Uint8Array(2 * n); [...str].forEach((c, i) => { if (c === "X" || c === "Y") v[i] = 1; if (c === "Z" || c === "Y") v[n + i] = 1; }); return v; };
+    const toS = (v) => { const n = v.length / 2; let s = ""; for (let i = 0; i < n; i++) s += v[i] ? (v[n + i] ? "Y" : "X") : v[n + i] ? "Z" : "I"; return s; };
+    const sp = (a, b2) => { const n = a.length / 2; let t = 0; for (let i = 0; i < n; i++) t ^= (a[i] & b2[n + i]) ^ (a[n + i] & b2[i]); return t; };
+    const mulv = (a, b2) => a.map((x, i) => x ^ b2[i]);
+    function inSpan(rows, v) { // GF(2) membership
+      const M = rows.map((r) => Array.from(r)), x = Array.from(v), m = x.length; let r = 0; const piv = [];
+      for (let c = 0; c < m && r < M.length; c++) { let k = M.findIndex((row, i) => i >= r && row[c]); if (k < 0) continue; [M[r], M[k]] = [M[k], M[r]];
+        for (let i = 0; i < M.length; i++) if (i !== r && M[i][c]) M[i] = M[i].map((y, j) => y ^ M[r][j]); piv.push(c); r++; }
+      piv.forEach((c, i) => { if (x[c]) for (let j = 0; j < m; j++) x[j] ^= M[i][j]; });
+      return x.every((y) => !y);
+    }
+    let code, err, table;
+    function buildTable() { // minimum-weight Pauli per syndrome, enumerating weights 0..n
+      table = new Map(); const n = code.n, S = code.S.map(toV);
+      const rec = (start, w, cur) => {
+        if (w === 0) { const v = toV(cur.join("")); const syn = S.map((s) => sp(s, v)).join(""); if (!table.has(syn)) table.set(syn, cur.join("")); return; }
+        for (let i = start; i < n; i++) for (const p of "XYZ") { const c2 = cur.slice(); c2[i] = p; rec(i + 1, w - 1, c2); }
+      };
+      for (let w = 0; w <= Math.min(n, 3) && table.size < 2 ** S.length; w++) rec(0, w, new Array(n).fill("I"));
+    }
+    function reset() { code = CODES[b.querySelector(".sc-code").value]; err = new Array(code.n).fill("I"); buildTable(); draw(); }
+    function draw() {
+      const n = code.n, E = toV(err.join("")), S = code.S.map(toV), syn = S.map((s) => sp(s, E)), key = syn.join("");
+      const corr = table.get(key) || "?".repeat(n);
+      const qd = b.querySelector(".sc-q"); qd.innerHTML = "";
+      err.forEach((e, i) => { const d = document.createElement("button"); d.className = "btn small" + (e === "I" ? " ghost" : ""); d.style.minWidth = "46px"; d.innerHTML = `q${i}<br><b>${e}</b>`;
+        d.onclick = () => { err[i] = { I: "X", X: "Z", Z: "Y", Y: "I" }[e]; draw(); }; qd.appendChild(d); });
+      b.querySelector(".sc-tab").innerHTML = `<table class="w-table" style="font-family:var(--mono);display:table;width:auto"><tr><th>stabilizer</th><th>outcome</th></tr>` +
+        code.S.map((s, i) => `<tr><td>${s}</td><td style="color:${syn[i] ? "#e2552e" : "inherit"}"><b>${syn[i] ? "−1" : "+1"}</b></td></tr>`).join("") + `</table>`;
+      let verdict = "";
+      if (corr.includes("?")) verdict = "This syndrome is not in the decoder's table (no correction of weight ≤ 3 produces it).";
+      else {
+        const R = mulv(toV(corr), E), lx = toV(code.LX), lz = toV(code.LZ);
+        if (inSpan(S, R)) verdict = `<b style="color:#2aa36b">Success.</b> Correction ${corr} × error ${err.join("")} = ${toS(R)}, which is ${R.every((x) => !x) ? "the identity" : "a stabilizer: it acts trivially on every code state (degeneracy)"}.`;
+        else { const fx = sp(R, lz), fz = sp(R, lx); verdict = `<b style="color:#e2552e">Logical error.</b> Correction ${corr} × error ${err.join("")} = ${toS(R)} commutes with every stabilizer but is not one of them: it acts on the encoded qubit as logical ${fx && fz ? "Y" : fx ? "X" : "Z"}. The decoder guessed the lower-weight explanation, and the true error was too heavy for this code's distance.`; }
+      }
+      const w = err.filter((e) => e !== "I").length;
+      b.querySelector(".sc-read").innerHTML = `error ${err.join("")} (weight ${w}) · syndrome <b>${key}</b> · decoder's correction <b>${corr}</b><br>${verdict}`;
+    }
+    b.querySelector(".sc-code").addEventListener("change", reset);
+    b.querySelector(".sc-clr").onclick = () => { err = err.map(() => "I"); draw(); };
+    b.querySelector(".sc-rnd").onclick = () => { err = err.map(() => "I"); const i = Math.floor(Math.random() * code.n); let j; do j = Math.floor(Math.random() * code.n); while (j === i); err[i] = "XYZ"[Math.floor(Math.random() * 3)]; err[j] = "XYZ"[Math.floor(Math.random() * 3)]; draw(); };
+    reset();
+  };
 })();
