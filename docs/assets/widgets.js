@@ -653,4 +653,27 @@
     b.querySelectorAll("input,select").forEach((x) => x.addEventListener("input", draw));
     draw();
   };
+
+  /* ------------------------------------------------------------ quantum phase estimation: outcome distribution */
+  W.qpe = function (el) {
+    const b = head(el, "Phase estimation: what the counting register reads",
+      "U|u⟩ = e^{2πiφ}|u⟩. With t counting qubits the outcome m estimates φ ≈ m/2^t. Exact binary fractions give a single sharp peak; others give a peak with sidelobes. Feed a superposition of two eigenvectors and you sample each eigenphase with its weight.");
+    b.innerHTML = `<div class="w-row">φ₁ <input type="range" class="qp-p" min="0" max="0.999" step="0.001" value="0.3"> <span class="qp-pv w-big"></span> counting qubits t <input type="range" class="qp-t" min="1" max="8" step="1" value="5"> <span class="qp-tv"></span></div>
+      <div class="w-row">second eigenvector: weight |c₂|² <input type="range" class="qp-w" min="0" max="1" step="0.01" value="0"> <span class="qp-wv"></span> φ₂ <input type="range" class="qp-p2" min="0" max="0.999" step="0.001" value="0.7"> <span class="qp-p2v"></span></div>
+      <div class="qp-out"></div>`;
+    const P = (phi, t, m) => { const M = 1 << t, d = phi - m / M; const s = Math.sin(PI * d); return Math.abs(s) < 1e-12 ? 1 : (Math.sin(PI * M * d) / (M * s)) ** 2; };
+    function draw() {
+      const p1 = +b.querySelector(".qp-p").value, t = +b.querySelector(".qp-t").value, w = +b.querySelector(".qp-w").value, p2 = +b.querySelector(".qp-p2").value, M = 1 << t;
+      b.querySelector(".qp-pv").textContent = p1.toFixed(3); b.querySelector(".qp-tv").textContent = `(${M} outcomes, resolution 1/${M} = ${(1 / M).toFixed(4)})`;
+      b.querySelector(".qp-wv").textContent = w.toFixed(2); b.querySelector(".qp-p2v").textContent = p2.toFixed(3);
+      const probs = Array.from({ length: M }, (_, m) => (1 - w) * P(p1, t, m) + w * P(p2, t, m));
+      const best = probs.indexOf(Math.max(...probs));
+      const near = [Math.floor(p1 * M) % M, Math.ceil(p1 * M) % M];
+      const pn = near[0] === near[1] ? P(p1, t, near[0]) : P(p1, t, near[0]) + P(p1, t, near[1]);
+      b.querySelector(".qp-out").innerHTML = (M <= 64 ? bars(probs, Array.from({ length: M }, (_, m) => (m / M).toFixed(M > 16 ? 3 : 2)), { max: 1, fmt: (v) => (v * 100).toFixed(0) }) : "") +
+        `<p>Most likely outcome m = ${best} → φ ≈ ${(best / M).toFixed(4)}. For φ₁ alone, the probability of one of the two nearest t-bit values is ${(100 * pn).toFixed(1)} % (always ≥ 81 %); ${Math.abs(p1 * M - Math.round(p1 * M)) < 1e-9 ? "φ₁ is an exact t-bit fraction, so the answer is certain." : "a non-dyadic phase leaks a little probability into sidelobes."}
+        ${w > 0 ? `<br>With a superposition, the register returns φ₁ with probability ≈ ${(1 - w).toFixed(2)} and φ₂ with ≈ ${w.toFixed(2)}, and the target collapses onto the corresponding eigenvector: phase estimation <b>measures</b> U.` : ""}</p>`;
+    }
+    b.querySelectorAll("input").forEach((x) => x.addEventListener("input", draw)); draw();
+  };
 })();

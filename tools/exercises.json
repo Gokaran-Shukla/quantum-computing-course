@@ -286,6 +286,27 @@
    "solution": "import numpy as np\nfrom qc import Circuit\n\ndef inverse_qft_circuit(n):\n    c = Circuit(n)\n    for j in range(n // 2):\n        c.swap(j, n - 1 - j)\n    for j in reversed(range(n)):\n        for k in reversed(range(j + 1, n)):\n            c.cp(-2 * np.pi / 2 ** (k - j + 1), k, j)\n        c.h(j)\n    return c",
    "starter": "from qc import Circuit\n\ndef inverse_qft_circuit(n):\n    return Circuit(n)",
    "tests": "import numpy as np\nfor n in (1, 2, 3, 5):\n    N = 2 ** n; w = np.exp(2j * np.pi / N)\n    F = np.array([[w ** (j * k) for j in range(N)] for k in range(N)]) / np.sqrt(N)\n    check_close(inverse_qft_circuit(n).unitary(), F.conj().T, f\"n = {n}: equals the conjugate transpose of the DFT matrix\", tol=1e-9)\ncheck(inverse_qft_circuit(4).count_ops().get(\"cp\", 0) == 6, \"n = 4 uses n(n-1)/2 = 6 controlled phases\")"
+  },
+  {
+   "id": "15-phase-estimation-ex3",
+   "title": "The phase estimation distribution",
+   "solution": "import numpy as np\n\ndef qpe_probs(phi, t):\n    M = 2 ** t\n    k = np.arange(M)\n    m = np.arange(M)[:, None]\n    amp = np.exp(2j * np.pi * k * (phi - m / M)).sum(axis=1) / M\n    return np.abs(amp) ** 2",
+   "starter": "import numpy as np\n\ndef qpe_probs(phi, t):\n    M = 2 ** t\n    return np.ones(M) / M",
+   "tests": "import numpy as np\np = qpe_probs(5 / 16, 4)\ncheck(abs(p[5] - 1) < 1e-12, \"phi = 5/16 with t = 4: outcome 5 with certainty\")\ncheck(abs(qpe_probs(0.3, 6).sum() - 1) < 1e-12, \"the probabilities sum to 1\")\nworst = min(np.sort(qpe_probs(phi, 5))[-2:].sum() for phi in np.linspace(0, 1, 401))\ncheck(worst >= 8 / np.pi ** 2 - 1e-9, \"the two most likely outcomes always carry at least 8/pi^2\")\ncheck(int(np.argmax(qpe_probs(0.7, 8))) == round(0.7 * 256), \"the most likely outcome is the nearest 8-bit value\")"
+  },
+  {
+   "id": "15-phase-estimation-ex4",
+   "title": "Phase estimation as a circuit",
+   "solution": "import numpy as np\nfrom qc import Circuit\n\ndef qpe_circuit_probs(phi, t):\n    c = Circuit(t + 1)\n    c.x(t)\n    for j in range(t):\n        c.h(j)\n    for j in range(t):\n        c.cp(2 * np.pi * phi * 2 ** (t - 1 - j), j, t)\n    for j in range(t // 2):\n        c.swap(j, t - 1 - j)\n    for j in reversed(range(t)):\n        for k in reversed(range(j + 1, t)):\n            c.cp(-2 * np.pi / 2 ** (k - j + 1), k, j)\n        c.h(j)\n    p = np.abs(c.state()) ** 2\n    return p.reshape(2 ** t, 2).sum(axis=1)",
+   "starter": "import numpy as np\nfrom qc import Circuit\n\ndef qpe_circuit_probs(phi, t):\n    return np.ones(2 ** t) / 2 ** t",
+   "tests": "import numpy as np\ndef formula(phi, t):\n    M = 2 ** t; k = np.arange(M); m = np.arange(M)[:, None]\n    return np.abs(np.exp(2j * np.pi * k * (phi - m / M)).sum(axis=1) / M) ** 2\ncheck(abs(qpe_circuit_probs(3 / 8, 3)[3] - 1) < 1e-9, \"phi = 3/8 with t = 3 reads 011 exactly\")\nfor phi in (0.1, 0.333, 0.77):\n    check_close(qpe_circuit_probs(phi, 4), formula(phi, 4), f\"phi = {phi}: the circuit reproduces the analytic distribution\", tol=1e-9)"
+  },
+  {
+   "id": "15-phase-estimation-ex5",
+   "title": "Iterative phase estimation, bit by bit",
+   "solution": "import numpy as np\n\ndef iterative_qpe(phi, t):\n    bits = {}                                          # bits[k] = phi_k, phi = 0.phi_1 phi_2 ... phi_t\n    for k in range(t, 0, -1):\n        theta = 2 * np.pi * 2 ** (k - 1) * phi        # kickback from controlled-U^(2^(k-1))\n        known = sum(bits[j] / 2 ** (j - k + 1) for j in range(k + 1, t + 1))   # 0.0 phi_{k+1} ... phi_t\n        theta -= 2 * np.pi * known                     # the feedback correction\n        anc = np.array([1, np.exp(1j * theta)]) / np.sqrt(2)\n        p1 = abs((anc[0] - anc[1]) / np.sqrt(2)) ** 2  # after H: amplitude of |1> is (a0 - a1)/sqrt2\n        bits[k] = int(round(p1))\n    return sum(bits[k] << (t - k) for k in range(1, t + 1))",
+   "starter": "import numpy as np\n\ndef iterative_qpe(phi, t):\n    return 0",
+   "tests": "import numpy as np\nfor t in (1, 3, 6, 10):\n    for m in [0, 1, 2 ** t - 1, (2 ** t) // 3]:\n        check(iterative_qpe(m / 2 ** t, t) == m, f\"t = {t}: recovers m = {m} exactly\")"
   }
  ],
  "challenges": [
@@ -647,6 +668,26 @@
    "max": 4,
    "locked": "",
    "solution": "h q[0];\nz q[0];\nh q[1];\ns q[1];",
+   "coupling": ""
+  },
+  {
+   "id": "15-phase-estimation-ch1",
+   "n": 2,
+   "target": "state:[[0,0],[0.7071067811865476,0],[0,0],[0.5,0.5]]",
+   "gates": "h,x,cp,t",
+   "max": 3,
+   "locked": "",
+   "solution": "x q[1];\nh q[0];\ncp(pi/4) q[0],q[1];",
+   "coupling": ""
+  },
+  {
+   "id": "15-phase-estimation-ch2",
+   "n": 3,
+   "target": "state:|011>",
+   "gates": "h,x,cp,swap",
+   "max": 9,
+   "locked": "",
+   "solution": "x q[2];\nh q[0];\nh q[1];\ncp(pi) q[0],q[2];\ncp(pi/2) q[1],q[2];\nswap q[0],q[1];\nh q[1];\ncp(-pi/2) q[1],q[0];\nh q[0];",
    "coupling": ""
   }
  ]
