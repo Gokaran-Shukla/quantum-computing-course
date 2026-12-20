@@ -116,4 +116,103 @@
     b.querySelectorAll("input").forEach((i) => i.addEventListener("input", () => { n0 = n1 = 0; draw(); }));
     draw();
   };
+
+  /* ------------------------------------------------------------ complex plane: multiplication is rotation and scaling */
+  W.complexplane = function (el) {
+    const b = head(el, "The complex plane",
+      "Drag the two points z and w (or type them). Their product zw has magnitude |z||w| and angle arg z + arg w: multiplying by a complex number rotates and scales. The dashed circle holds the phases e<sup>iθ</sup>.");
+    b.innerHTML = `<div class="w-grid2"><div class="cp-cv"></div><div>
+      <div class="w-row">z = <input class="cp-z" size="14"> w = <input class="cp-w" size="14"></div>
+      <div class="cp-read w-read"></div>
+      <div class="w-row"><label><input type="checkbox" class="cp-roots"> show the n-th roots of unity, n = <input type="number" class="cp-n" min="2" max="24" value="5" style="width:4em"></label></div>
+      <div class="cp-rootsum small muted"></div></div></div>`;
+    const cv = canvas(b.querySelector(".cp-cv"), 360, 360), ctx = cv.ctx;
+    let z = [0.8, 0.6], w = [0.5, 0.866], drag = null;
+    const S = 70, O = 180, toPx = (p) => [O + p[0] * S, O - p[1] * S], fromPx = (x, y) => [(x - O) / S, (O - y) / S];
+    const mul = (a, c) => [a[0] * c[0] - a[1] * c[1], a[0] * c[1] + a[1] * c[0]];
+    const f = (x) => (Math.abs(x) < 5e-4 ? 0 : x).toFixed(3);
+    const fc = (a) => `${f(a[0])} ${a[1] < 0 ? "−" : "+"} ${f(Math.abs(a[1]))}i`;
+    const ang = (a) => Math.atan2(a[1], a[0]);
+    function parse(s) { const t = s.replace(/\s+/g, "").replace(/−/g, "-"); const m = t.match(/^([+-]?[\d.]+)?([+-][\d.]*)?i?$/); if (!m) return null;
+      if (/i$/.test(t) && !m[2]) return [0, parseFloat(m[1] === undefined || m[1] === "+" ? "1" : m[1] === "-" ? "-1" : m[1])];
+      return [parseFloat(m[1] || "0"), m[2] ? parseFloat(m[2].length === 1 ? m[2] + "1" : m[2]) : 0]; }
+    function draw() {
+      const c = ctx, ink = css("--ink"), muted = css("--muted"), line = css("--line");
+      c.clearRect(0, 0, 360, 360); c.strokeStyle = line; c.lineWidth = 1;
+      for (let k = -2; k <= 2; k++) { c.beginPath(); c.moveTo(O + k * S, 0); c.lineTo(O + k * S, 360); c.stroke(); c.beginPath(); c.moveTo(0, O + k * S); c.lineTo(360, O + k * S); c.stroke(); }
+      c.strokeStyle = muted; c.beginPath(); c.moveTo(0, O); c.lineTo(360, O); c.moveTo(O, 0); c.lineTo(O, 360); c.stroke();
+      c.beginPath(); c.arc(O, O, S, 0, 2 * PI); c.setLineDash([4, 4]); c.stroke(); c.setLineDash([]);
+      c.fillStyle = muted; c.font = "12px system-ui"; c.fillText("Re", 340, O - 6); c.fillText("Im", O + 6, 14); c.fillText("1", O + S + 3, O + 14); c.fillText("i", O + 5, O - S - 3);
+      if (b.querySelector(".cp-roots").checked) {
+        const n = Math.max(2, Math.min(24, +b.querySelector(".cp-n").value || 5));
+        c.fillStyle = "#9a5bd6";
+        for (let k = 0; k < n; k++) { const p = toPx([Math.cos(2 * PI * k / n), Math.sin(2 * PI * k / n)]); c.beginPath(); c.arc(p[0], p[1], 4, 0, 2 * PI); c.fill(); }
+        b.querySelector(".cp-rootsum").textContent = `The ${n} roots e^{2πik/${n}} are equally spaced on the unit circle, and they sum to exactly 0: perfect destructive interference (Module 14).`;
+      } else b.querySelector(".cp-rootsum").textContent = "";
+      const zw = mul(z, w);
+      const arrow = (p, col, lab) => { const [x, y] = toPx(p); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 2.2; c.beginPath(); c.moveTo(O, O); c.lineTo(x, y); c.stroke(); c.beginPath(); c.arc(x, y, 6, 0, 2 * PI); c.fill(); c.font = "bold 13px system-ui"; c.fillText(lab, x + 8, y - 8); };
+      arrow(z, "#2f7de1", "z"); arrow(w, "#2aa36b", "w"); arrow(zw, "#e2552e", "zw");
+      c.strokeStyle = "#e2552e"; c.globalAlpha = .5; c.beginPath(); c.arc(O, O, 26, -ang(z), -ang(zw), ang(zw) > ang(z)); c.stroke(); c.globalAlpha = 1;
+      const deg = (a) => (a * 180 / PI).toFixed(1) + "°";
+      b.querySelector(".cp-read").innerHTML = `z = ${fc(z)} = ${Math.hypot(...z).toFixed(3)}·e<sup>i·${deg(ang(z))}</sup><br>w = ${fc(w)} = ${Math.hypot(...w).toFixed(3)}·e<sup>i·${deg(ang(w))}</sup><br>
+        <b>zw = ${fc(zw)}</b> = ${Math.hypot(...zw).toFixed(3)}·e<sup>i·${deg(ang(zw))}</sup><br>
+        z̄ (conjugate) = ${fc([z[0], -z[1]])} · |z|² = z z̄ = ${(z[0] ** 2 + z[1] ** 2).toFixed(3)}`;
+      b.querySelector(".cp-z").value = fc(z).replace(/\s/g, ""); b.querySelector(".cp-w").value = fc(w).replace(/\s/g, "");
+    }
+    const pos = (e) => { const r = cv.c.getBoundingClientRect(); return fromPx((e.clientX - r.left) * 360 / r.width, (e.clientY - r.top) * 360 / r.height); };
+    cv.c.style.touchAction = "none";
+    cv.c.addEventListener("pointerdown", (e) => { const p = pos(e); const dz = Math.hypot(p[0] - z[0], p[1] - z[1]), dw = Math.hypot(p[0] - w[0], p[1] - w[1]); drag = dz < dw ? "z" : "w"; cv.c.setPointerCapture(e.pointerId); });
+    cv.c.addEventListener("pointermove", (e) => { if (!drag) return; const p = pos(e).map((x) => Math.round(x * 100) / 100); if (drag === "z") z = p; else w = p; draw(); });
+    cv.c.addEventListener("pointerup", () => (drag = null));
+    b.querySelector(".cp-z").addEventListener("change", (e) => { const v = parse(e.target.value); if (v) { z = v; draw(); } });
+    b.querySelector(".cp-w").addEventListener("change", (e) => { const v = parse(e.target.value); if (v) { w = v; draw(); } });
+    b.querySelector(".cp-roots").addEventListener("change", draw); b.querySelector(".cp-n").addEventListener("input", draw);
+    document.addEventListener("cu-theme", draw); window.addEventListener("resize", () => { cv.fit(); draw(); });
+    draw();
+  };
+
+  /* ------------------------------------------------------------ a real 2x2 matrix acting on the plane; eigenvectors */
+  W.eigen2d = function (el) {
+    const b = head(el, "What a matrix does to the plane",
+      "Edit the matrix or pick a preset. The grey circle of unit vectors is mapped to the coloured ellipse. Eigenvectors (dashed) are the directions that are only stretched, by their eigenvalue.");
+    b.innerHTML = `<div class="w-grid2"><div class="eg-cv"></div><div>
+      <div class="w-row">A = [ <input class="eg-a" size="4"> <input class="eg-b" size="4"> ; <input class="eg-c" size="4"> <input class="eg-d" size="4"> ]</div>
+      <div class="w-row">${["Pauli X", "Pauli Z", "Hadamard", "rotation 30°", "shear", "symmetric", "projector |0⟩⟨0|"].map((n) => `<button class="btn small ghost eg-p" data-n="${n}">${n}</button>`).join("")}</div>
+      <div class="eg-read w-read"></div></div></div>`;
+    const P = { "Pauli X": [0, 1, 1, 0], "Pauli Z": [1, 0, 0, -1], "Hadamard": [0.7071, 0.7071, 0.7071, -0.7071], "rotation 30°": [0.866, -0.5, 0.5, 0.866], "shear": [1, 1, 0, 1], "symmetric": [2, 1, 1, 2], "projector |0⟩⟨0|": [1, 0, 0, 0] };
+    let A = [2, 1, 1, 2];
+    const cv = canvas(b.querySelector(".eg-cv"), 340, 340), ctx = cv.ctx, O = 170, S = 52;
+    const ins = ["a", "b", "c", "d"].map((k) => b.querySelector(".eg-" + k));
+    function draw() {
+      const c = ctx, muted = css("--muted"), line = css("--line");
+      c.clearRect(0, 0, 340, 340); c.strokeStyle = line; c.beginPath(); c.moveTo(0, O); c.lineTo(340, O); c.moveTo(O, 0); c.lineTo(O, 340); c.stroke();
+      const [a, bb, cc, d] = A;
+      c.strokeStyle = muted; c.beginPath(); for (let k = 0; k <= 100; k++) { const t = 2 * PI * k / 100; const x = O + S * Math.cos(t), y = O - S * Math.sin(t); k ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke();
+      for (let k = 0; k < 24; k++) {
+        const t = 2 * PI * k / 24, u = [Math.cos(t), Math.sin(t)], v = [a * u[0] + bb * u[1], cc * u[0] + d * u[1]];
+        c.strokeStyle = `hsl(${k * 15},65%,52%)`; c.globalAlpha = .55; c.beginPath(); c.moveTo(O + S * u[0], O - S * u[1]); c.lineTo(O + S * v[0], O - S * v[1]); c.stroke(); c.globalAlpha = 1;
+        c.fillStyle = `hsl(${k * 15},65%,48%)`; c.beginPath(); c.arc(O + S * v[0], O - S * v[1], 3, 0, 2 * PI); c.fill();
+      }
+      const tr = a + d, det = a * d - bb * cc, disc = tr * tr / 4 - det;
+      let txt = `trace = ${tr.toFixed(3)}, determinant = ${det.toFixed(3)}<br>`;
+      if (disc >= -1e-12) {
+        const r = Math.sqrt(Math.max(0, disc)), l1 = tr / 2 + r, l2 = tr / 2 - r;
+        const ev = (l) => { const v = Math.abs(bb) > 1e-9 ? [bb, l - a] : Math.abs(cc) > 1e-9 ? [l - d, cc] : (Math.abs(l - a) < 1e-9 ? [1, 0] : [0, 1]); const n = Math.hypot(...v); return v.map((x) => x / n); };
+        [[l1, ev(l1)], [l2, ev(l2)]].forEach(([l, v], i) => {
+          c.strokeStyle = i ? "#2aa36b" : "#e2552e"; c.setLineDash([6, 4]); c.lineWidth = 2; c.beginPath(); c.moveTo(O - 3 * S * v[0], O + 3 * S * v[1]); c.lineTo(O + 3 * S * v[0], O - 3 * S * v[1]); c.stroke(); c.setLineDash([]); c.lineWidth = 1;
+          txt += `<span style="color:${i ? "#2aa36b" : "#e2552e"}">eigenvalue λ${i + 1} = ${l.toFixed(3)}, eigenvector (${v.map((x) => x.toFixed(3)).join(", ")})</span><br>`;
+        });
+        if (Math.abs(disc) < 1e-12 && Math.abs(bb) + Math.abs(cc) > 1e-9) txt += "Repeated eigenvalue with only one eigenvector direction: this matrix cannot be diagonalised.<br>";
+      } else txt += `Complex eigenvalues ${(tr / 2).toFixed(3)} ± ${Math.sqrt(-disc).toFixed(3)}i: no real direction is left unrotated.<br>`;
+      const sym = Math.abs(bb - cc) < 1e-9, orth = Math.abs(a * a + cc * cc - 1) < 1e-3 && Math.abs(bb * bb + d * d - 1) < 1e-3 && Math.abs(a * bb + cc * d) < 1e-3;
+      txt += sym ? "Symmetric (real Hermitian): real eigenvalues and <b>orthogonal</b> eigenvectors. " : "";
+      txt += orth ? "Orthogonal (real unitary): it maps the circle to itself, so every length is preserved. " : "";
+      b.querySelector(".eg-read").innerHTML = txt;
+    }
+    const sync = () => ins.forEach((x, i) => (x.value = A[i]));
+    ins.forEach((x, i) => x.addEventListener("input", () => { const v = parseFloat(x.value); if (!isNaN(v)) { A[i] = v; draw(); } }));
+    b.querySelectorAll(".eg-p").forEach((x) => x.addEventListener("click", () => { A = P[x.dataset.n].slice(); sync(); draw(); }));
+    document.addEventListener("cu-theme", draw); window.addEventListener("resize", () => { cv.fit(); draw(); });
+    sync(); draw();
+  };
 })();
