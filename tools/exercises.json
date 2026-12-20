@@ -83,6 +83,27 @@
    "solution": "import numpy as np\n\nPAULI = {\"I\": np.eye(2), \"X\": np.array([[0, 1], [1, 0]]),\n         \"Y\": np.array([[0, -1j], [1j, 0]]), \"Z\": np.diag([1, -1])}\n\ndef pauli_expectation(psi, s):\n    P = np.array([[1]], dtype=complex)\n    for c in s:\n        P = np.kron(P, PAULI[c])\n    psi = np.asarray(psi, dtype=complex)\n    return float(np.real(np.vdot(psi, P @ psi)))",
    "starter": "import numpy as np\n\nPAULI = {\"I\": np.eye(2), \"X\": np.array([[0, 1], [1, 0]]),\n         \"Y\": np.array([[0, -1j], [1j, 0]]), \"Z\": np.diag([1, -1])}\n\ndef pauli_expectation(psi, s):\n    return 0.0",
    "tests": "import numpy as np\nfrom qc import bell, ket, Circuit\nb = bell(0)\ncheck_close(pauli_expectation(b, \"ZZ\"), 1, \"<ZZ> = 1 for (|00>+|11>)/sqrt2\")\ncheck_close(pauli_expectation(b, \"XX\"), 1, \"<XX> = 1 for (|00>+|11>)/sqrt2\")\ncheck_close(pauli_expectation(b, \"YY\"), -1, \"<YY> = -1 for (|00>+|11>)/sqrt2\")\ncheck_close(pauli_expectation(b, \"ZI\"), 0, \"<ZI> = 0: each qubit alone is random\")\ncheck_close(pauli_expectation(ket(\"+0\"), \"XZ\"), 1, \"<XZ> = 1 for |+0>\")\npsi = Circuit(3).h(0).cx(0, 1).ry(0.7, 2).state()\ncheck_close(pauli_expectation(psi, \"ZZZ\"), np.cos(0.7), \"<ZZZ> on a 3-qubit state\")\ncheck(isinstance(pauli_expectation(b, \"XX\"), float), \"returns a float\")"
+  },
+  {
+   "id": "04-qubit-bloch-sphere-ex1",
+   "title": "From angles to a state",
+   "solution": "import numpy as np\n\ndef state_from_angles(theta, phi):\n    return np.array([np.cos(theta / 2), np.exp(1j * phi) * np.sin(theta / 2)], dtype=complex)",
+   "starter": "import numpy as np\n\ndef state_from_angles(theta, phi):\n    return np.array([np.cos(theta), np.exp(1j * phi) * np.sin(theta)])",
+   "tests": "import numpy as np\nfrom qc import ket, bloch\ncheck_state(state_from_angles(np.pi, 0), ket(\"1\"), \"theta = pi is |1>\")\ncheck_state(state_from_angles(np.pi / 2, 0), ket(\"+\"), \"theta = pi/2, phi = 0 is |+>\")\ncheck_state(state_from_angles(np.pi / 2, np.pi / 2), ket(\"r\"), \"theta = phi = pi/2 is |+i>\")\nt, p = 0.9, 4.0\ncheck_close(bloch(state_from_angles(t, p)), [np.sin(t) * np.cos(p), np.sin(t) * np.sin(p), np.cos(t)], \"the Bloch vector points at (theta, phi)\")\ncheck_close(np.linalg.norm(state_from_angles(2.0, 1.0)), 1, \"the state is normalised\")"
+  },
+  {
+   "id": "04-qubit-bloch-sphere-ex2",
+   "title": "From a state back to the sphere",
+   "solution": "import numpy as np\n\ndef angles_from_state(psi):\n    a, b = np.asarray(psi, dtype=complex)\n    theta = 2 * np.arctan2(abs(b), abs(a))\n    if abs(a) < 1e-12 or abs(b) < 1e-12:\n        return float(theta), 0.0\n    phi = (np.angle(b) - np.angle(a)) % (2 * np.pi)\n    return float(theta), float(phi)",
+   "starter": "import numpy as np\n\ndef angles_from_state(psi):\n    a, b = psi\n    theta = 2 * np.arccos(abs(a))\n    phi = np.angle(b)\n    return theta, phi",
+   "tests": "import numpy as np\nfrom qc import ket\ndef same(a, b): return np.allclose(a, b, atol=1e-9)\ncheck(same(angles_from_state(ket(\"+\")), (np.pi / 2, 0)), \"|+> has theta = pi/2, phi = 0\")\ncheck(same(angles_from_state(1j * ket(\"+\")), (np.pi / 2, 0)), \"a global phase is ignored: i|+> is still (pi/2, 0)\")\ncheck(same(angles_from_state(ket(\"l\")), (np.pi / 2, 3 * np.pi / 2)), \"|-i> has phi = 3pi/2, in [0, 2pi)\")\ncheck(same(angles_from_state(-ket(\"1\")), (np.pi, 0)), \"at the south pole phi = 0\")\nt, p = 2.5, 5.9\npsi = np.exp(0.7j) * np.array([np.cos(t / 2), np.exp(1j * p) * np.sin(t / 2)])\ncheck(same(angles_from_state(psi), (t, p)), \"round trip with a random global phase\")"
+  },
+  {
+   "id": "04-qubit-bloch-sphere-ex3",
+   "title": "Rotation about any axis",
+   "solution": "import numpy as np\n\nX = np.array([[0, 1], [1, 0]], dtype=complex)\nY = np.array([[0, -1j], [1j, 0]], dtype=complex)\nZ = np.array([[1, 0], [0, -1]], dtype=complex)\n\ndef rotation(n, alpha):\n    n = np.asarray(n, dtype=float)\n    n = n / np.linalg.norm(n)\n    ns = n[0] * X + n[1] * Y + n[2] * Z\n    return np.cos(alpha / 2) * np.eye(2) - 1j * np.sin(alpha / 2) * ns",
+   "starter": "import numpy as np\n\ndef rotation(n, alpha):\n    return np.eye(2, dtype=complex)",
+   "tests": "import numpy as np\nfrom qc import H, S, X as QX, bloch, equal_up_to_phase, ket\ncheck(equal_up_to_phase(rotation([1, 0, 1], np.pi), H), \"pi about (x+z)/sqrt2 is the Hadamard (up to phase)\")\ncheck(equal_up_to_phase(rotation([0, 0, 1], np.pi / 2), S), \"pi/2 about z is S (up to phase)\")\ncheck(equal_up_to_phase(rotation([2, 0, 0], np.pi), QX), \"the axis is normalised: [2,0,0] works like [1,0,0]\")\ndef rodrigues(v, n, a):\n    n = np.asarray(n) / np.linalg.norm(n)\n    return v * np.cos(a) + np.cross(n, v) * np.sin(a) + n * (n @ v) * (1 - np.cos(a))\npsi = np.array([np.cos(0.4), np.exp(0.9j) * np.sin(0.4)])\nn, a = [0.3, -0.5, 0.8], 1.3\ncheck_close(bloch(rotation(n, a) @ psi), rodrigues(bloch(psi), n, a), \"the Bloch vector rotates by alpha about n (Rodrigues' formula)\")\ncheck_close(rotation([0, 1, 0], 2 * np.pi), -np.eye(2), \"a 2pi rotation is -I: the spinor sign flip\")"
   }
  ],
  "challenges": [
@@ -148,6 +169,33 @@
    "max": 4,
    "locked": "",
    "solution": "h q[0];\ns q[0];\nx q[1];\nh q[1];"
+  },
+  {
+   "id": "04-qubit-bloch-sphere-ch1",
+   "n": 1,
+   "target": "state:[[0.8660254037844386,0],[0.5,0]]",
+   "gates": "ry",
+   "max": 1,
+   "locked": "",
+   "solution": "ry(pi/3) q[0];"
+  },
+  {
+   "id": "04-qubit-bloch-sphere-ch2",
+   "n": 1,
+   "target": "state:[[0.7071067811865476,0],[0.5,0.5]]",
+   "gates": "h,t,s,z",
+   "max": 2,
+   "locked": "",
+   "solution": "h q[0];\nt q[0];"
+  },
+  {
+   "id": "04-qubit-bloch-sphere-ch3",
+   "n": 1,
+   "target": "state:|0>-i|1>",
+   "gates": "h,t,tdg",
+   "max": 3,
+   "locked": "",
+   "solution": "h q[0];\ntdg q[0];\ntdg q[0];"
   }
  ]
 }

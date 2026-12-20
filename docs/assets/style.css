@@ -402,3 +402,7 @@ figure.custom svg { max-width: 100%; height: auto; display: block; margin: 0 aut
 .w-table { border-collapse: collapse; font-size: 13.5px; } .w-table td, .w-table th { border-top: 1px dashed var(--line); padding: 3px 8px; text-align: left; }
 .w-ok { color: var(--good); font-weight: 700; } .w-bad { color: var(--bad); font-weight: 700; }
 .o-img img, .ex-out img { max-width: 100%; background: #fff; border-radius: 6px; }
+
+.w-body select { width: auto; max-width: 100%; }
+.cm-title { font-weight: 800; margin-bottom: 6px; }
+.ch-title { margin: 1.6em 0 -.6em; }

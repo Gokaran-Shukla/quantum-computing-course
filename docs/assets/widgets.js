@@ -226,10 +226,10 @@
     b.innerHTML = `<div class="w-row">qubits: <select class="tn-n"><option>1</option><option>2</option><option selected>3</option><option>4</option></select> <span class="tn-sel"></span></div><div class="tn-out"></div>`;
     b.querySelector(".tn-n").value = n;
     const mul = (a, c) => [a[0] * c[0] - a[1] * c[1], a[0] * c[1] + a[1] * c[0]];
-    const f = (x) => { const r = Math.round(x * 1e4) / 1e4; return Math.abs(r - R) < 1e-4 ? "1/√2" : Math.abs(r + R) < 1e-4 ? "−1/√2" : Math.abs(r - 0.5) < 1e-4 ? "1/2" : Math.abs(r + 0.5) < 1e-4 ? "−1/2" : Math.abs(r - 0.3536) < 1e-4 ? "1/(2√2)" : Math.abs(r + 0.3536) < 1e-4 ? "−1/(2√2)" : Math.abs(r - 0.25) < 1e-4 ? "1/4" : Math.abs(r + 0.25) < 1e-4 ? "−1/4" : r.toFixed(3); };
+    const f = (x) => { const r = Math.round(x * 1e4) / 1e4; return Math.abs(r - R) < 1e-4 ? "1/√2" : Math.abs(r + R) < 1e-4 ? "−1/√2" : Math.abs(r - 0.5) < 1e-4 ? "1/2" : Math.abs(r + 0.5) < 1e-4 ? "−1/2" : Math.abs(r - 0.3536) < 1e-4 ? "1/(2√2)" : Math.abs(r + 0.3536) < 1e-4 ? "−1/(2√2)" : Math.abs(r - 0.25) < 1e-4 ? "1/4" : Math.abs(r + 0.25) < 1e-4 ? "−1/4" : Number.isInteger(r) ? String(r) : r.toFixed(3); };
     const fc = (a) => Math.abs(a[1]) < 1e-9 ? f(a[0]) : Math.abs(a[0]) < 1e-9 ? f(a[1]) + "i" : `(${f(a[0])}${a[1] < 0 ? "" : "+"}${f(a[1])}i)`;
     function draw() {
-      b.querySelector(".tn-sel").innerHTML = Array.from({ length: n }, (_, q) => `q${q}: <select data-q="${q}">${Object.keys(ST).map((k) => `<option ${k === pick[q] ? "selected" : ""}>${k}</option>`).join("")}</select>`).join(" ⊗ ");
+      b.querySelector(".tn-sel").innerHTML = Array.from({ length: n }, (_, q) => `q${q}: <select data-q="${q}" style="width:auto">${Object.keys(ST).map((k) => `<option ${k === pick[q] ? "selected" : ""}>${k}</option>`).join("")}</select>`).join(" ⊗ ");
       b.querySelectorAll(".tn-sel select").forEach((x) => x.addEventListener("change", () => { pick[+x.dataset.q] = x.value; draw(); }));
       let rows = "";
       for (let i = 0; i < 1 << n; i++) {
