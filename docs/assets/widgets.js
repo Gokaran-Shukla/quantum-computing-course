@@ -1515,4 +1515,31 @@
     b.querySelector(".lc-new").onclick = () => { fields = Array.from({ length: L }, () => Math.random() * 2 - 1); draw(); };
     document.addEventListener("cu-theme", draw); draw();
   };
+  W.transmon = function (el) {
+    const b = head(el, "From Cooper-pair box to transmon",
+      "A superconducting island connected by a Josephson junction: H = 4E_C (n − n_g)² − E_J cos φ, diagonalised in the charge basis n = −15 … 15. Left: the lowest four energy levels against the offset charge n_g. Increasing E_J/E_C flattens the bands exponentially (charge noise stops mattering) while the anharmonicity, which separates the qubit transition from the next one, shrinks only slowly. That trade-off is the transmon (Koch et al. 2007).");
+    b.innerHTML = `<div class="w-row">E_J / E_C <input type="range" class="tr-r" min="0" max="2.3" step="0.01" value="1.7"> <span class="tr-rv"></span>  (E_C = 0.25 GHz × h)</div>
+      <div class="w-grid2"><div class="tr-cv"></div><div class="tr-read w-read"></div></div>`;
+    const cv = canvas(b.querySelector(".tr-cv"), 330, 260), X = cv.ctx, Nc = 15;
+    function levels(EJ, EC, ng, k) { // lowest k eigenvalues of symmetric tridiagonal matrix by bisection (Sturm sequence)
+      const n = 2 * Nc + 1, d = Array.from({ length: n }, (_, i) => 4 * EC * (i - Nc - ng) ** 2), e = -EJ / 2;
+      const count = (x) => { let c = 0, q = d[0] - x; if (q < 0) c++; for (let i = 1; i < n; i++) { q = d[i] - x - (e * e) / (q === 0 ? 1e-300 : q); if (q < 0) c++; } return c; };
+      const lo0 = Math.min(...d) - Math.abs(EJ) - 1, hi0 = Math.max(...d) + Math.abs(EJ) + 1, out = [];
+      for (let j = 0; j < k; j++) { let lo = lo0, hi = hi0; for (let it = 0; it < 80; it++) { const m = (lo + hi) / 2; if (count(m) > j) hi = m; else lo = m; } out.push((lo + hi) / 2); }
+      return out;
+    }
+    function draw() {
+      const ratio = Math.pow(10, +b.querySelector(".tr-r").value), EC = 0.25, EJ = ratio * EC; b.querySelector(".tr-rv").textContent = ratio.toFixed(1);
+      const ngs = Array.from({ length: 81 }, (_, i) => -1 + i / 40), L = ngs.map((ng) => levels(EJ, EC, ng, 4));
+      const E0min = Math.min(...L.map((l) => l[0])), sc = Math.max(...L.map((l) => l[3])) - E0min || 1;
+      const W = 330, H = 260, px = (ng) => 30 + ((ng + 1) / 2) * (W - 40), py = (E) => H - 25 - ((E - E0min) / sc) * (H - 40);
+      X.clearRect(0, 0, W, H); const cols = ["#2f7de1", "#e2552e", "#2aa36b", "#9a5bd6"];
+      for (let k = 0; k < 4; k++) { X.strokeStyle = cols[k]; X.lineWidth = 2; X.beginPath(); ngs.forEach((ng, i) => (i ? X.lineTo(px(ng), py(L[i][k])) : X.moveTo(px(ng), py(L[i][k])))); X.stroke(); }
+      X.lineWidth = 1; X.fillStyle = css("--ink"); X.font = "11px system-ui"; X.fillText("n_g = −1", 18, H - 8); X.fillText("0", px(0) - 3, H - 8); X.fillText("1", W - 14, H - 8);
+      const l0 = levels(EJ, EC, 0.5, 3), l1 = levels(EJ, EC, 0, 3);
+      const f01 = l1[1] - l1[0], f12 = l1[2] - l1[1], disp = Math.abs((l0[1] - l0[0]) - f01);
+      b.querySelector(".tr-read").innerHTML = `E_J/E_C = <b>${ratio.toFixed(1)}</b><br>qubit frequency f₀₁ = <b>${f01.toFixed(3)} GHz</b><br>f₁₂ = ${f12.toFixed(3)} GHz<br>anharmonicity α = f₁₂ − f₀₁ = <b>${((f12 - f01) * 1000).toFixed(0)} MHz</b> (transmon limit: −E_C = −250 MHz)<br>charge dispersion of f₀₁ (change from n_g = 0 to ½): <b>${disp < 1e-6 ? disp.toExponential(1) : (disp * 1000).toFixed(3) + " MHz"}</b>${disp < 1e-6 ? " GHz" : ""}<br><span class="small muted">Typical transmons use E_J/E_C ≈ 50: frequencies of 4–6 GHz, |α| ≈ 200–300 MHz, and negligible charge dispersion. At E_J/E_C ≈ 1 (a Cooper-pair box) the levels depend strongly on n_g, so stray charges dephase the qubit.</span>`;
+    }
+    b.querySelector(".tr-r").addEventListener("input", draw); document.addEventListener("cu-theme", draw); draw();
+  };
 })();

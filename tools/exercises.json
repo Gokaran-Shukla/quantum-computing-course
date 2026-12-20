@@ -566,6 +566,20 @@
    "solution": "import numpy as np\nfrom scipy.linalg import expm\n\ndef magnon_profile(L, site, t):\n    h = 0.5 * (np.diag(np.ones(L - 1), 1) + np.diag(np.ones(L - 1), -1))   # S+S- + S-S+ = hopping 1/2\n    psi = np.zeros(L, complex); psi[site] = 1\n    return np.abs(expm(-1j * h * t) @ psi) ** 2\n\ndef front_position(L, t):\n    p = magnon_profile(L, L // 2, t)\n    far = np.flatnonzero(p > 0.01)\n    return int(np.max(np.abs(far - L // 2)))",
    "starter": "import numpy as np\n\ndef magnon_profile(L, site, t):\n    return np.zeros(L)\n\ndef front_position(L, t):\n    return 0",
    "tests": "import numpy as np\ncheck(abs(magnon_profile(20, 10, 3.0).sum() - 1) < 1e-12, \"probability is conserved\")\nfronts = [front_position(201, t) for t in (10, 20, 40)]\nv = (fronts[2] - fronts[0]) / 30\ncheck(0.9 < v < 1.1, f\"front velocity v = J = 1 (measured {v:.2f})\")\ncheck(magnon_profile(201, 100, 40)[100 + 60] < 1e-6, \"essentially nothing outside the light cone\")"
+  },
+  {
+   "id": "32-quantum-hardware-ex1",
+   "title": "Transmon levels from the charge basis",
+   "solution": "import numpy as np\n\ndef transmon_levels(EJ, EC, ng, ncut=15, k=4):\n    n = np.arange(-ncut, ncut + 1)\n    H = np.diag(4 * EC * (n - ng) ** 2) - EJ / 2 * (np.eye(len(n), k=1) + np.eye(len(n), k=-1))\n    return np.linalg.eigvalsh(H)[:k]",
+   "starter": "import numpy as np\n\ndef transmon_levels(EJ, EC, ng, ncut=15, k=4):\n    return np.zeros(k)",
+   "tests": "import numpy as np\nEC = 0.25\nE = transmon_levels(50 * EC, EC, 0.0)\nf01, f12 = E[1] - E[0], E[2] - E[1]\ncheck(abs(f01 - (np.sqrt(8 * 50 * EC * EC) - EC)) / f01 < 0.01, \"f01 = sqrt(8 EJ EC) - EC within 1 %\")\ncheck(-0.32 < f12 - f01 < -0.22, \"anharmonicity close to -EC = -0.25 GHz\")\ndisp = lambda r: abs(np.diff(transmon_levels(r * EC, EC, 0.5)[:2])[0] - np.diff(transmon_levels(r * EC, EC, 0.0)[:2])[0])\ncheck(disp(50) < 1e-4 and disp(5) > 1e-2, \"charge dispersion is negligible for EJ/EC = 50, large for EJ/EC = 5\")\ncheck(disp(50) < disp(30) < disp(10), \"and it falls rapidly with EJ/EC\")"
+  },
+  {
+   "id": "32-quantum-hardware-ex3",
+   "title": "Rabi oscillations and the Rydberg blockade",
+   "solution": "import numpy as np\nfrom scipy.linalg import expm\n\nX = np.array([[0, 1], [1, 0]]); Z = np.diag([1.0, -1.0]); I = np.eye(2)\n\ndef rabi_excited(Omega, Delta, t):\n    H = Omega / 2 * X - Delta / 2 * Z              # basis (|g>, |r>)\n    psi = expm(-1j * H * t) @ np.array([1, 0])\n    return float(abs(psi[1]) ** 2)\n\ndef blockade_rydberg_population(Omega, V, t):\n    H = Omega / 2 * (np.kron(X, I) + np.kron(I, X)) + V * np.diag([0, 0, 0, 1])\n    psi = expm(-1j * H * t) @ np.array([1, 0, 0, 0])\n    return float(abs(psi[1]) ** 2 + abs(psi[2]) ** 2)",
+   "starter": "import numpy as np\nfrom scipy.linalg import expm\n\ndef rabi_excited(Omega, Delta, t):\n    return 0.0\n\ndef blockade_rydberg_population(Omega, V, t):\n    return 0.0",
+   "tests": "import numpy as np\nOm, De = 2 * np.pi, 2 * np.pi * 0.5\nfor t in (0.1, 0.3, 0.77):\n    W = np.hypot(Om, De)\n    check(abs(rabi_excited(Om, De, t) - Om ** 2 / W ** 2 * np.sin(W * t / 2) ** 2) < 1e-12, f\"detuned Rabi formula at t = {t}\")\ncheck(abs(rabi_excited(Om, 0, np.pi / Om) - 1) < 1e-12, \"resonant pi pulse: full transfer\")\nt_pi = np.pi / (np.sqrt(2) * Om)\ncheck(blockade_rydberg_population(Om, 1000 * Om, t_pi) > 0.999, \"blockaded pair: one shared excitation after pi/(sqrt 2 Omega)\")\ncheck(blockade_rydberg_population(Om, 0, np.pi / Om) < 1e-9, \"without interaction both atoms are excited together at t = pi/Omega\")"
   }
  ],
  "challenges": [
@@ -1087,6 +1101,16 @@
    "max": 5,
    "locked": "",
    "solution": "h q[0];\nh q[1];\nrzz(-pi/2) q[0],q[1];\nrx(pi/4) q[0];\nrx(pi/4) q[1];",
+   "coupling": ""
+  },
+  {
+   "id": "32-quantum-hardware-ch1",
+   "n": 2,
+   "target": "qasm:qreg q[2]; cx q[0],q[1];",
+   "gates": "rxx,rx,ry,rz",
+   "max": 5,
+   "locked": "",
+   "solution": "ry(pi/2) q[0];\nrxx(pi/2) q[0],q[1];\nrx(-pi/2) q[0];\nrx(-pi/2) q[1];\nry(-pi/2) q[0];",
    "coupling": ""
   }
  ]
