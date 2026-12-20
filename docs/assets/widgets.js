@@ -951,4 +951,44 @@
     b.querySelector(".qs-t").addEventListener("change", init); b.querySelector(".qs-d").addEventListener("input", init);
     document.addEventListener("cu-theme", () => draw()); init();
   };
+  W.mixed = function (el) {
+    const b = head(el, "Mixed states inside the Bloch ball",
+      "Pure states sit on the surface of the Bloch ball; mixed states sit inside, with Bloch vector r and ρ = (I + r·σ)/2. Mode 1: mix two pure states and see that many different ensembles give the same point (the same ρ). Mode 2: a qubit that is entangled with another qubit is described by its reduced density matrix, which is mixed: the more entanglement, the shorter its Bloch vector.");
+    b.innerHTML = `<div class="w-row">mode <select class="mx-mode"><option value="ens">1 · mixture of two pure states</option><option value="ent">2 · one half of an entangled pair</option></select></div>
+      <div class="w-grid2"><canvas class="bloch-canvas" width="300" height="300" style="width:300px;height:300px"></canvas><div>
+      <div class="mx-ens"><div class="w-row">state A θ <input type="range" class="mx-t1" min="0" max="3.1416" step="0.01" value="0.6"> φ <input type="range" class="mx-p1" min="0" max="6.2832" step="0.01" value="0"></div>
+        <div class="w-row">state B θ <input type="range" class="mx-t2" min="0" max="3.1416" step="0.01" value="2.2"> φ <input type="range" class="mx-p2" min="0" max="6.2832" step="0.01" value="1.8"></div>
+        <div class="w-row">weight p of A <input type="range" class="mx-w" min="0" max="1" step="0.01" value="0.5"> <span class="mx-wv"></span></div></div>
+      <div class="mx-ent" style="display:none"><div class="w-row">cos θ |0⟩|0⟩ + sin θ |1⟩(cos α|0⟩ + sin α|1⟩)</div>
+        <div class="w-row">θ <input type="range" class="mx-th" min="0" max="1.5708" step="0.01" value="0.785"> α <input type="range" class="mx-al" min="0" max="1.5708" step="0.01" value="1.5708"></div></div>
+      <div class="mx-read w-read"></div></div></div>`;
+    const V = window.QBloch.view(b.querySelector("canvas"));
+    const g = (c) => +b.querySelector(c).value, vec = (t, p) => [Math.sin(t) * Math.cos(p), Math.sin(t) * Math.sin(p), Math.cos(t)];
+    const H2 = (q) => (q <= 0 || q >= 1 ? 0 : -q * Math.log2(q) - (1 - q) * Math.log2(1 - q));
+    const fmt = (v) => "(" + v.map((x) => x.toFixed(2)).join(", ") + ")", nrm = (v) => Math.hypot(...v);
+    function rhoText(r) { const a = (1 + r[2]) / 2, re = r[0] / 2, im = -r[1] / 2; return `ρ = [[${a.toFixed(3)}, ${re.toFixed(3)}${im >= 0 ? "+" : "−"}${Math.abs(im).toFixed(3)}i], [${re.toFixed(3)}${im >= 0 ? "−" : "+"}${Math.abs(im).toFixed(3)}i, ${(1 - a).toFixed(3)}]]`; }
+    function draw() {
+      const mode = b.querySelector(".mx-mode").value;
+      b.querySelector(".mx-ens").style.display = mode === "ens" ? "" : "none"; b.querySelector(".mx-ent").style.display = mode === "ent" ? "" : "none";
+      let r, extra = "";
+      if (mode === "ens") {
+        const r1 = vec(g(".mx-t1"), g(".mx-p1")), r2 = vec(g(".mx-t2"), g(".mx-p2")), p = g(".mx-w"); b.querySelector(".mx-wv").textContent = p.toFixed(2);
+        r = r1.map((x, i) => p * x + (1 - p) * r2[i]); const L = nrm(r), u = L > 1e-9 ? r.map((x) => x / L) : [0, 0, 1];
+        V.set([{ v: r1, color: "#f0a58f" }, { v: r2, color: "#9cc3f0" }, { v: r, color: "#e2552e" }, { v: u, color: "#2aa36b" }, { v: u.map((x) => -x), color: "#8fcfae" }]);
+        extra = `Light red and light blue: the two pure states being mixed. Red: the mixture's Bloch vector r = p r<sub>A</sub> + (1 − p) r<sub>B</sub>. Green: the <b>eigen-ensemble</b> of the same ρ, namely ±r̂ with weights ${((1 + L) / 2).toFixed(3)} and ${((1 - L) / 2).toFixed(3)}. Both ensembles are physically indistinguishable.`;
+      } else {
+        const th = g(".mx-th"), al = g(".mx-al");
+        r = [Math.sin(2 * th) * Math.cos(al), 0, Math.cos(2 * th)];
+        // qubit B: c|0>|0> + s|1>(ca|0>+sa|1>) -> rhoB = c^2|0><0| + s^2|v><v|
+        const c2 = Math.cos(th) ** 2, s2 = 1 - c2, rv = [Math.sin(2 * al), 0, Math.cos(2 * al)], rB = rv.map((x, i) => c2 * [0, 0, 1][i] + s2 * x);
+        V.set([{ v: r, color: "#e2552e" }, { v: rB, color: "#2f7de1" }]);
+        const lam = (1 + nrm(r)) / 2;
+        extra = `Red: qubit A's reduced state, r<sub>A</sub> = ${fmt(r)}. Blue: qubit B's, r<sub>B</sub> = ${fmt(rB)}. Both have the same length ${nrm(r).toFixed(3)} (the Schmidt coefficients are shared), so the entanglement entropy is the same from either side: <b>S = ${H2(lam).toFixed(3)} ebit</b>. At θ = π/4 and α = π/2 the pair is a Bell state and both vectors shrink to the centre.`;
+      }
+      const L = nrm(r), lam = (1 + L) / 2;
+      b.querySelector(".mx-read").innerHTML = `|r| = <b>${L.toFixed(3)}</b> · purity Tr ρ² = (1 + |r|²)/2 = <b>${((1 + L * L) / 2).toFixed(3)}</b> · von Neumann entropy S(ρ) = <b>${H2(lam).toFixed(3)}</b> bit · eigenvalues ${lam.toFixed(3)}, ${(1 - lam).toFixed(3)}<br><span style="font-family:var(--mono);font-size:12px">${rhoText(r)}</span><br>${extra}`;
+    }
+    b.querySelectorAll("input,select").forEach((x) => x.addEventListener("input", draw));
+    document.addEventListener("cu-theme", draw); draw();
+  };
 })();

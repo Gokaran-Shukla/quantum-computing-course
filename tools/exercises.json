@@ -391,6 +391,20 @@
    "solution": "import numpy as np\n\ndef qsp_poly(phases, x):\n    s = np.sqrt(1 - x * x)\n    W = np.array([[x, 1j * s], [1j * s, x]])\n    def ph(p):\n        return np.diag([np.exp(1j * p), np.exp(-1j * p)])\n    U = ph(phases[0])\n    for p in phases[1:]:\n        U = U @ W @ ph(p)\n    return U[0, 0]",
    "starter": "import numpy as np\n\ndef qsp_poly(phases, x):\n    return 0j",
    "tests": "import numpy as np\nxs = np.linspace(-1, 1, 41)\ncheck(all(np.isclose(qsp_poly([0] * 8, x), np.cos(7 * np.arccos(x))) for x in xs), \"zero phases give the Chebyshev polynomial T_7\")\nrng = np.random.default_rng(1)\nphi = rng.uniform(-np.pi, np.pi, 6)\ncheck(all(abs(qsp_poly(phi, x)) <= 1 + 1e-12 for x in xs), \"|P(x)| <= 1\")\ncheck(all(np.isclose(qsp_poly(phi, -x), -qsp_poly(phi, x)) for x in xs), \"degree 5: P is odd\")\nc = np.polynomial.chebyshev.chebfit(xs, [qsp_poly(phi, x).real for x in xs], 7)\ncheck(np.allclose(c[6:], 0, atol=1e-9), \"Re P has degree at most d = 5\")"
+  },
+  {
+   "id": "21-density-matrices-ex1",
+   "title": "Bloch vectors and density matrices",
+   "solution": "import numpy as np\nX = np.array([[0, 1], [1, 0]], dtype=complex)\nY = np.array([[0, -1j], [1j, 0]])\nZ = np.diag([1.0, -1.0]).astype(complex)\n\ndef rho_from_bloch(r):\n    return (np.eye(2) + r[0] * X + r[1] * Y + r[2] * Z) / 2\n\ndef bloch_from_rho(rho):\n    return np.real([np.trace(rho @ P) for P in (X, Y, Z)])\n\ndef is_density_matrix(rho, tol=1e-9):\n    rho = np.asarray(rho, dtype=complex)\n    if not np.allclose(rho, rho.conj().T, atol=tol):\n        return False\n    if abs(np.trace(rho) - 1) > tol:\n        return False\n    return np.linalg.eigvalsh(rho).min() >= -tol",
+   "starter": "import numpy as np\n\ndef rho_from_bloch(r):\n    return np.eye(2) / 2\n\ndef bloch_from_rho(rho):\n    return np.zeros(3)\n\ndef is_density_matrix(rho, tol=1e-9):\n    return True",
+   "tests": "import numpy as np\nr = np.array([0.3, -0.4, 0.5])\ncheck_close(bloch_from_rho(rho_from_bloch(r)), r, \"round trip\")\ncheck_close(rho_from_bloch([0, 0, 1]), np.diag([1, 0]), \"north pole is |0><0|\")\ncheck(is_density_matrix(rho_from_bloch(r)), \"inside the ball: valid\")\ncheck(not is_density_matrix(rho_from_bloch([0.8, 0.8, 0])), \"outside the ball (|r| > 1): not positive\")\ncheck(not is_density_matrix(np.eye(2)), \"trace 2: invalid\")\ncheck(not is_density_matrix(np.array([[0.5, 1], [0, 0.5]])), \"not Hermitian: invalid\")\ncheck(is_density_matrix(np.eye(8) / 8), \"maximally mixed 3-qubit state is valid\")"
+  },
+  {
+   "id": "21-density-matrices-ex3",
+   "title": "Partial trace for any number of qubits",
+   "solution": "import numpy as np\n\ndef ptrace(rho, keep, n):\n    t = np.asarray(rho).reshape([2] * (2 * n))      # indices: row q0..q(n-1), then column q0..q(n-1)\n    drop = [q for q in range(n) if q not in keep]\n    for k, q in enumerate(sorted(drop, reverse=True)):\n        m = n - k                                    # current number of qubits in t\n        t = np.trace(t, axis1=q, axis2=q + m)        # contract row index q with column index q\n    d = 2 ** len(keep)\n    return t.reshape(d, d)",
+   "starter": "import numpy as np\n\ndef ptrace(rho, keep, n):\n    return rho",
+   "tests": "import numpy as np\nfrom qc import partial_trace, ket\nbell = (ket(\"00\") + ket(\"11\")) / np.sqrt(2)\ncheck_close(ptrace(np.outer(bell, bell.conj()), [0], 2), np.eye(2) / 2, \"Bell state: maximally mixed half\")\nrng = np.random.default_rng(2)\npsi = rng.normal(size=16) + 1j * rng.normal(size=16); psi /= np.linalg.norm(psi)\nrho = np.outer(psi, psi.conj())\nfor keep in ([0], [1, 3], [0, 2, 3], [2]):\n    check_close(ptrace(rho, keep, 4), partial_trace(rho, keep), f\"keep {keep} agrees with qc.partial_trace\")\ncheck(np.isclose(np.trace(ptrace(rho, [1, 2], 4)), 1), \"trace 1\")"
   }
  ],
  "challenges": [
@@ -852,6 +866,16 @@
    "max": 6,
    "locked": "",
    "solution": "h q[0];\nx q[0];\ncx q[0],q[1];\nx q[0];\ncz q[0],q[1];\nh q[0];",
+   "coupling": ""
+  },
+  {
+   "id": "21-density-matrices-ch1",
+   "n": 2,
+   "target": "state:[[0.8660254037844386,0],[0,0],[0,0],[0.5,0]]",
+   "gates": "ry,cx,h,x",
+   "max": 2,
+   "locked": "",
+   "solution": "ry(pi/3) q[0];\ncx q[0],q[1];",
    "coupling": ""
   }
  ]
