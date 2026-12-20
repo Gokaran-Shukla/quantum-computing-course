@@ -545,6 +545,13 @@
    "solution": "import numpy as np\n\ndef free_fermion_energy(h, N):\n    return float(np.sort(np.linalg.eigvalsh(h))[:N].sum())",
    "starter": "import numpy as np\n\ndef free_fermion_energy(h, N):\n    return 0.0",
    "tests": "import numpy as np\nfrom functools import reduce\ndef ann(j, n):\n    return reduce(np.kron, [np.diag([1.0, -1.0])] * j + [np.array([[0.0, 1.0], [0.0, 0.0]])] + [np.eye(2)] * (n - j - 1))\nrng = np.random.default_rng(3)\nM = 6\nh = rng.normal(size=(M, M)); h = (h + h.T) / 2\na = [ann(j, M) for j in range(M)]\nH = sum(h[p, q] * a[p].T @ a[q] for p in range(M) for q in range(M))\nNop = np.real(np.diag(sum(m.T @ m for m in a)))\nfor N in (1, 2, 3, 4):\n    idx = np.flatnonzero(np.isclose(Nop, N))\n    E = np.linalg.eigvalsh(H[np.ix_(idx, idx)])[0]\n    check(abs(E - free_fermion_energy(h, N)) < 1e-9, f\"N = {N}: sum of the {N} lowest orbital energies\")\ncheck(abs(free_fermion_energy(-np.diag(np.ones(9), 1) - np.diag(np.ones(9), -1), 5) - (-2 * sum(np.cos(np.pi * k / 11) for k in range(1, 6)))) < 1e-9, \"open chain: E = -2 sum cos(pi k/(L+1))\")"
+  },
+  {
+   "id": "30-quantum-chemistry-ex1",
+   "title": "Hartree\u2013Fock versus exact for H\u2082",
+   "solution": "import numpy as np\n\ndef h2_energies(h11, h22, J11, J22, K12, R):\n    E_hf = 2 * h11 + J11 + 1 / R\n    CI = np.array([[2 * h11 + J11, K12], [K12, 2 * h22 + J22]])\n    E_fci = np.linalg.eigvalsh(CI)[0] + 1 / R\n    return float(E_hf), float(E_fci)",
+   "starter": "import numpy as np\n\ndef h2_energies(h11, h22, J11, J22, K12, R):\n    return 0.0, 0.0",
+   "tests": "# Szabo and Ostlund, Modern Quantum Chemistry, STO-3G H2 at R = 1.4 bohr\nE_hf, E_fci = h2_energies(-1.2528, -0.4756, 0.6746, 0.6975, 0.1813, 1.4)\ncheck(abs(E_hf - (-1.1167)) < 2e-4, \"Hartree-Fock energy -1.1167 Ha\")\ncheck(abs(E_fci - (-1.1373)) < 2e-4, \"full CI energy -1.1373 Ha\")\ncheck(abs((E_fci - E_hf) * 1000 + 20.6) < 0.5, \"correlation energy about -20.6 mHa, 13 times chemical accuracy\")"
   }
  ],
  "challenges": [

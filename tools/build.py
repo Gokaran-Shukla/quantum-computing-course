@@ -715,6 +715,7 @@ window.addEventListener("load", async () => {
       const full = QSim.parseQASM("qreg q[" + c.n + "];" + c.locked + c.solution);
       let ok;
       if (c.target.startsWith("state:")) ok = QSim.stateOf(full).fidelity(QSim.stateFromSpec(c.target.slice(6), c.n)) > 0.9999;
+      else if (c.target.startsWith("probs:")) { const w = c.target.slice(6).split(",").map(Number), g = QSim.stateOf(full).probs(); ok = w.every((p, i) => Math.abs(p - g[i]) < 1e-4); }
       else ok = QSim.unitaryOverlap(QSim.unitary(QSim.parseQASM(c.target.slice(5))), QSim.unitary(full)) > 0.9999;
       if (ok) { good++; log("PASS " + c.id); } else { bad++; log("FAIL " + c.id); }
     } catch (e) { bad++; log("ERROR " + c.id + ": " + e.message); }

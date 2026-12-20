@@ -1438,4 +1438,35 @@
     b.querySelector(".fm-n").addEventListener("change", () => { opts(); draw(); }); ["fm-e", "fm-o", "fm-i", "fm-j"].forEach((c) => b.querySelector("." + c).addEventListener("change", draw));
     opts(); draw();
   };
+  W.qpechem = function (el) {
+    const b = head(el, "Phase estimation of the H₂ ground-state energy",
+      "Phase estimation with t ancilla qubits applied to U = exp(−iHτ), starting from a trial state. The outcome histogram has a peak at each eigenvalue, weighted by the trial state's overlap with that eigenstate. With the Hartree–Fock state (overlap 0.988 with the ground state) almost every run returns the ground energy; a poorer trial state wastes runs on excited states. More ancillas sharpen the peaks.");
+    b.innerHTML = `<div class="w-row">ancilla qubits t <select class="qc-t"><option>4</option><option>5</option><option selected>6</option><option>7</option><option>8</option></select>
+      ground-state weight of the trial state |c₀|² <input type="range" class="qc-w" min="0.05" max="1" step="0.005" value="0.9876"> <span class="qc-wv"></span>
+      <button class="btn small ghost qc-hf">Hartree–Fock</button></div><div class="qc-cv"></div><div class="qc-read w-read"></div>`;
+    const g0 = -1.052373245772859, g1 = 0.39793742484318045, g2 = -0.01128010425623538, g3 = 0.18093119978423156, Enuc = 0.7199689944489797;
+    const r = Math.hypot(2 * g1, g3), E = [g0 - g2 - r, g0 + g2 - g3, g0 + g2 + g3, g0 - g2 + r];   // ground, block-A pair, excited of block B
+    const Emin = -2, Emax = 0, tau = (2 * PI) / (Emax - Emin);   // map [Emin, Emax) onto one phase period
+    const cv = canvas(b.querySelector(".qc-cv"), 640, 230), X = cv.ctx;
+    function draw() {
+      const t = +b.querySelector(".qc-t").value, w0 = +b.querySelector(".qc-w").value, M = 1 << t; b.querySelector(".qc-wv").textContent = w0.toFixed(4);
+      // HF (|01>) lives in block B: weights on E[0] and E[3] only; extra weight goes to E[3]
+      const wts = [w0, 0, 0, 1 - w0], probs = new Array(M).fill(0);
+      E.forEach((e, k) => { if (!wts[k]) return; const phi = (((Emax - e) * tau) / (2 * PI)) % 1;   // e^{-iEτ}: phase −Eτ ≡ (Emax − E)τ mod 2π up to a global shift
+        for (let m = 0; m < M; m++) { const d = phi - m / M; let re = 0, im = 0; for (let j = 0; j < M; j++) { re += Math.cos(2 * PI * j * d); im += Math.sin(2 * PI * j * d); } probs[m] += wts[k] * (re * re + im * im) / (M * M); } });
+      const energy = (m) => Emax - (m / M) * (Emax - Emin);
+      const W = 640, H = 230, px = (e) => 30 + ((e - Emin) / (Emax - Emin)) * (W - 50), pmax = Math.max(...probs);
+      X.clearRect(0, 0, W, H); X.strokeStyle = css("--line"); X.beginPath(); X.moveTo(30, H - 30); X.lineTo(W - 20, H - 30); X.stroke();
+      const bw = Math.max(1, (W - 50) / M - 1);
+      probs.forEach((p, m) => { const e = energy(m); X.fillStyle = "#2f7de1"; X.fillRect(px(e) - bw / 2, H - 30 - (p / pmax) * (H - 60), bw, (p / pmax) * (H - 60)); });
+      E.forEach((e, k) => { X.strokeStyle = k === 0 ? "#2aa36b" : "rgba(226,85,46,0.6)"; X.setLineDash([4, 3]); X.beginPath(); X.moveTo(px(e), 15); X.lineTo(px(e), H - 30); X.stroke(); X.setLineDash([]);
+        X.fillStyle = css("--ink"); X.font = "10px system-ui"; X.fillText(`E${k} = ${e.toFixed(3)}`, px(e) + 3, 14 + 12 * k); });
+      X.fillStyle = css("--ink"); X.font = "11px system-ui"; [-2, -1.5, -1, -0.5, 0].forEach((e) => X.fillText(e.toFixed(1), px(e) - 8, H - 14)); X.fillText("electronic energy (Ha)", W / 2 - 50, H - 2);
+      let mbest = 0; probs.forEach((p, m) => { if (p > probs[mbest]) mbest = m; });
+      let pnear = 0; probs.forEach((p, m) => { if (Math.abs(energy(m) - E[0]) <= (Emax - Emin) / M) pnear += p; });
+      b.querySelector(".qc-read").innerHTML = `Resolution of one outcome: ${((Emax - Emin) / M * 1000).toFixed(1)} mHa (chemical accuracy needs 1.6 mHa: t ≥ ${Math.ceil(Math.log2((Emax - Emin) / 0.0016))}). Most likely outcome: E ≈ <b>${energy(mbest).toFixed(4)}</b> Ha (exact ground energy ${E[0].toFixed(5)}, total with nuclear repulsion ${(E[0] + Enuc).toFixed(5)}). Probability of an outcome within one bin of E₀: <b>${(100 * pnear).toFixed(1)} %</b>, which can never exceed the trial state's ground-state weight.`;
+    }
+    b.querySelectorAll("select,input").forEach((x) => x.addEventListener("input", draw)); b.querySelector(".qc-hf").onclick = () => { b.querySelector(".qc-w").value = 0.9876; draw(); };
+    document.addEventListener("cu-theme", draw); draw();
+  };
 })();
