@@ -355,7 +355,7 @@ class Renderer:
         cid = f"{self.module_id}-ch{sum(1 for e in self.exercises if '-ch' in e) + 1}"
         self.exercises.append(cid)
         meta, body, i = {}, [], 0
-        while i < len(lines) and (m := re.match(r"^(target|gates|max|n|locked|start|panels):\s*(.*)$", lines[i])):
+        while i < len(lines) and (m := re.match(r"^(target|gates|max|n|locked|start|panels|coupling):\s*(.*)$", lines[i])):
             meta[m.group(1)] = m.group(2).strip()
             i += 1
         parts, rest = self._fenced(lines[i:], r"^```qasm\s+(solution)\s*$")
@@ -366,11 +366,13 @@ class Renderer:
         walk = [l for k, l in rest if k is not None]
         sol_q = "\n".join(parts["solution"])
         ALL_CHALLENGES.append({"id": cid, "n": n, "target": meta["target"], "gates": meta.get("gates", ""),
-                               "max": int(meta.get("max", 0)), "locked": meta.get("locked", ""), "solution": sol_q})
+                               "max": int(meta.get("max", 0)), "locked": meta.get("locked", ""), "solution": sol_q,
+                               "coupling": meta.get("coupling", "")})
         start = meta.get("start", "")
         attrs = (f' data-challenge="{cid}" data-target="{esc(meta["target"])}" data-n="{n}"'
                  + (f' data-gates="{esc(meta["gates"])}"' if meta.get("gates") else "")
                  + (f' data-maxgates="{meta["max"]}"' if meta.get("max") else "")
+                 + (f' data-coupling="{esc(meta["coupling"])}"' if meta.get("coupling") else "")
                  + f' data-panels="{esc(meta.get("panels", "state,probs,bloch,matrix,code"))}"'
                  )
         goal_html = f'<div class="cm-goal-src" hidden>{self.sub_render(goal)}</div>'

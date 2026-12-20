@@ -133,6 +133,8 @@ const res = chs.map((c) => {
     if (meets("")) errs.push("an empty circuit already meets the target");
     if (gates && ops.some((o) => !gates.includes(o.g))) errs.push("solution uses gates outside the palette");
     if (c.max && ops.length > c.max) errs.push("solution exceeds the gate budget");
+    if (c.coupling) { const ok = new Set(c.coupling.split(",").map((p) => p.split("-").map(Number).sort((a, b) => a - b).join("-")));
+      if (ops.some((o) => o.q.length === 2 && !ok.has(Math.min(...o.q) + "-" + Math.max(...o.q)))) errs.push("solution violates the coupling map"); }
     return { id: c.id, errs };
   } catch (e) { return { id: c.id, errs: [String(e.message)] }; }
 });

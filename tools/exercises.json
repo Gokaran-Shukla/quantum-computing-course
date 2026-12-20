@@ -181,6 +181,27 @@
    "solution": "import numpy as np\n\ndef oracle_matrix(f, n, m):\n    N = 2 ** (n + m)\n    U = np.zeros((N, N))\n    for x in range(2 ** n):\n        for y in range(2 ** m):\n            col = (x << m) | y\n            row = (x << m) | (y ^ f(x))\n            U[row, col] = 1\n    return U",
    "starter": "import numpy as np\n\ndef oracle_matrix(f, n, m):\n    return np.eye(2 ** (n + m))",
    "tests": "import numpy as np\nfrom qc import CX, CCX, ket, kron, minus\ncheck_close(oracle_matrix(lambda x: x, 1, 1), CX, \"f(x) = x is the CNOT\")\ncheck_close(oracle_matrix(lambda x: int(x == 3), 2, 1), CCX, \"f = AND of two bits is the Toffoli\")\nU = oracle_matrix(lambda x: (3 * x + 1) % 4, 2, 2)\ncheck_close(U.T @ U, np.eye(16), \"any f gives a permutation matrix (unitary)\")\nf = lambda x: int(x in (1, 2))\nU = oracle_matrix(f, 2, 1)\nfor x in range(4):\n    v = kron(ket(format(x, \"02b\")), minus)\n    check_close(U @ v, (-1) ** f(x) * v, f\"phase kickback: U_f |{x:02b}>|-> = (-1)^f(x) |{x:02b}>|->\")"
+  },
+  {
+   "id": "09-universality-compilation-ex1",
+   "title": "A Givens rotation",
+   "solution": "import numpy as np\n\ndef givens(a, b):\n    r = np.hypot(abs(a), abs(b))\n    if r < 1e-15:\n        return np.eye(2, dtype=complex)\n    return np.array([[np.conj(a), np.conj(b)], [-b, a]], dtype=complex) / r",
+   "starter": "import numpy as np\n\ndef givens(a, b):\n    return np.eye(2, dtype=complex)",
+   "tests": "import numpy as np\nrng = np.random.default_rng(0)\nfor _ in range(20):\n    a, b = rng.normal(size=2) + 1j * rng.normal(size=2)\n    G = givens(a, b)\n    v = G @ np.array([a, b])\n    check(np.allclose(G.conj().T @ G, np.eye(2)) and np.isclose(v[1], 0) and np.isclose(v[0], np.hypot(abs(a), abs(b))), f\"G (a, b) = (r, 0) with r real for a = {a:.2f}, b = {b:.2f}\")\n    if not np.isclose(v[1], 0):\n        break\ncheck_close(givens(0, 1j) @ np.array([0, 1j]), [1, 0], \"a = 0 works\")\ncheck_close(givens(0, 0), np.eye(2), \"the zero vector gives the identity\")"
+  },
+  {
+   "id": "09-universality-compilation-ex2",
+   "title": "Decompose a unitary into two-level unitaries",
+   "solution": "import numpy as np\n\ndef givens(a, b):\n    r = np.hypot(abs(a), abs(b))\n    if r < 1e-15:\n        return np.eye(2, dtype=complex)\n    return np.array([[np.conj(a), np.conj(b)], [-b, a]], dtype=complex) / r\n\ndef embed(V, i, j, d):\n    T = np.eye(d, dtype=complex)\n    T[np.ix_([i, j], [i, j])] = V\n    return T\n\ndef two_level_decompose(U):\n    W = np.asarray(U, dtype=complex).copy()\n    d = W.shape[0]\n    tuples = []\n    for col in range(d - 1):\n        for row in range(d - 1, col, -1):\n            if abs(W[row, col]) < 1e-14:\n                continue\n            G = givens(W[col, col], W[row, col])\n            W = embed(G, col, row, d) @ W              # zero W[row, col]\n            tuples.append((col, row, G.conj().T))      # U = (product of G^dagger) W\n    return tuples, W                                   # W is now diagonal",
+   "starter": "import numpy as np\n\ndef two_level_decompose(U):\n    U = np.asarray(U, dtype=complex)\n    return [], U",
+   "tests": "import numpy as np\ndef rebuild(tuples, D):\n    d = D.shape[0]; M = np.eye(d, dtype=complex)\n    for i, j, V in tuples:\n        T = np.eye(d, dtype=complex); T[np.ix_([i, j], [i, j])] = V; M = M @ T\n    return M @ D\nrng = np.random.default_rng(1)\nfor d in (2, 4, 8):\n    Q, R = np.linalg.qr(rng.normal(size=(d, d)) + 1j * rng.normal(size=(d, d)))\n    U = Q * (np.diag(R) / abs(np.diag(R)))\n    tuples, D = two_level_decompose(U)\n    check_close(rebuild(tuples, D), U, f\"d = {d}: U = T1 T2 ... Tm D\")\n    check(np.allclose(D, np.diag(np.diag(D))), f\"d = {d}: the remaining factor D is diagonal\")\n    check(len(tuples) <= d * (d - 1) // 2, f\"d = {d}: at most d(d-1)/2 = {d * (d - 1) // 2} two-level factors (used {len(tuples)})\")\n    check(all(np.allclose(V.conj().T @ V, np.eye(2)) for _, _, V in tuples), f\"d = {d}: every factor is unitary\")"
+  },
+  {
+   "id": "09-universality-compilation-ex3",
+   "title": "The counting lower bound",
+   "solution": "import math\n\ndef min_gates(n, g, eps):\n    return math.ceil((4 ** n - 1) * math.log(1 / eps) / math.log(g * n * n))",
+   "starter": "import math\n\ndef min_gates(n, g, eps):\n    return n",
+   "tests": "import math\ncheck(min_gates(1, 4, 0.01) == math.ceil(3 * math.log(100) / math.log(4)), \"one qubit, 4 gates, eps = 0.01\")\nm10 = min_gates(10, 4, 1e-3)\ncheck(m10 > 10 ** 6, f\"10 qubits already need more than a million gates for a generic unitary (bound: {m10:,})\")\ncheck(min_gates(20, 4, 1e-3) / min_gates(10, 4, 1e-3) > 1e5, \"the bound grows by a factor of about 4^10 from 10 to 20 qubits\")\ncheck(min_gates(5, 4, 1e-6) > min_gates(5, 4, 1e-3), \"higher precision needs more gates\")"
   }
  ],
  "challenges": [
@@ -191,7 +212,8 @@
    "gates": "h,z",
    "max": 3,
    "locked": "",
-   "solution": "h q[0];\nz q[0];\nh q[0];"
+   "solution": "h q[0];\nz q[0];\nh q[0];",
+   "coupling": ""
   },
   {
    "id": "01-why-quantum-computing-ch2",
@@ -200,7 +222,8 @@
    "gates": "h,x",
    "max": 2,
    "locked": "",
-   "solution": "x q[0];\nh q[0];"
+   "solution": "x q[0];\nh q[0];",
+   "coupling": ""
   },
   {
    "id": "02-linear-algebra-ch1",
@@ -209,7 +232,8 @@
    "gates": "h,s,z,x",
    "max": 2,
    "locked": "",
-   "solution": "h q[0];\ns q[0];"
+   "solution": "h q[0];\ns q[0];",
+   "coupling": ""
   },
   {
    "id": "02-linear-algebra-ch2",
@@ -218,7 +242,8 @@
    "gates": "h,s,sdg,t",
    "max": 3,
    "locked": "h q[0]; s q[0];",
-   "solution": "s q[0];\nh q[0];"
+   "solution": "s q[0];\nh q[0];",
+   "coupling": ""
   },
   {
    "id": "03-dirac-notation-tensor-products-ch1",
@@ -227,7 +252,8 @@
    "gates": "h,x",
    "max": 3,
    "locked": "",
-   "solution": "x q[0];\nx q[1];\nh q[1];"
+   "solution": "x q[0];\nx q[1];\nh q[1];",
+   "coupling": ""
   },
   {
    "id": "03-dirac-notation-tensor-products-ch2",
@@ -236,7 +262,8 @@
    "gates": "h,x",
    "max": 3,
    "locked": "",
-   "solution": "h q[0];\nh q[1];\nh q[2];"
+   "solution": "h q[0];\nh q[1];\nh q[2];",
+   "coupling": ""
   },
   {
    "id": "03-dirac-notation-tensor-products-ch3",
@@ -245,7 +272,8 @@
    "gates": "h,x,s,z",
    "max": 4,
    "locked": "",
-   "solution": "h q[0];\ns q[0];\nx q[1];\nh q[1];"
+   "solution": "h q[0];\ns q[0];\nx q[1];\nh q[1];",
+   "coupling": ""
   },
   {
    "id": "04-qubit-bloch-sphere-ch1",
@@ -254,7 +282,8 @@
    "gates": "ry",
    "max": 1,
    "locked": "",
-   "solution": "ry(pi/3) q[0];"
+   "solution": "ry(pi/3) q[0];",
+   "coupling": ""
   },
   {
    "id": "04-qubit-bloch-sphere-ch2",
@@ -263,7 +292,8 @@
    "gates": "h,t,s,z",
    "max": 2,
    "locked": "",
-   "solution": "h q[0];\nt q[0];"
+   "solution": "h q[0];\nt q[0];",
+   "coupling": ""
   },
   {
    "id": "04-qubit-bloch-sphere-ch3",
@@ -272,7 +302,8 @@
    "gates": "h,t,tdg",
    "max": 3,
    "locked": "",
-   "solution": "h q[0];\ntdg q[0];\ntdg q[0];"
+   "solution": "h q[0];\ntdg q[0];\ntdg q[0];",
+   "coupling": ""
   },
   {
    "id": "05-measurement-ch1",
@@ -281,7 +312,8 @@
    "gates": "h,s,sdg,z",
    "max": 2,
    "locked": "",
-   "solution": "sdg q[0];\nh q[0];"
+   "solution": "sdg q[0];\nh q[0];",
+   "coupling": ""
   },
   {
    "id": "05-measurement-ch2",
@@ -290,7 +322,8 @@
    "gates": "h,cx,x,z",
    "max": 2,
    "locked": "",
-   "solution": "cx q[0],q[1];\nh q[0];"
+   "solution": "cx q[0],q[1];\nh q[0];",
+   "coupling": ""
   },
   {
    "id": "05-measurement-ch3",
@@ -299,7 +332,8 @@
    "gates": "cx,h,x",
    "max": 2,
    "locked": "",
-   "solution": "cx q[0],q[2];\ncx q[1],q[2];"
+   "solution": "cx q[0],q[2];\ncx q[1],q[2];",
+   "coupling": ""
   },
   {
    "id": "06-single-qubit-gates-ch1",
@@ -308,7 +342,8 @@
    "gates": "h,s",
    "max": 4,
    "locked": "",
-   "solution": "h q[0];\ns q[0];\ns q[0];\nh q[0];"
+   "solution": "h q[0];\ns q[0];\ns q[0];\nh q[0];",
+   "coupling": ""
   },
   {
    "id": "06-single-qubit-gates-ch2",
@@ -317,7 +352,8 @@
    "gates": "rz,sx",
    "max": 3,
    "locked": "",
-   "solution": "rz(pi/2) q[0];\nsx q[0];\nrz(pi/2) q[0];"
+   "solution": "rz(pi/2) q[0];\nsx q[0];\nrz(pi/2) q[0];",
+   "coupling": ""
   },
   {
    "id": "06-single-qubit-gates-ch3",
@@ -326,7 +362,8 @@
    "gates": "x,z,h",
    "max": 2,
    "locked": "",
-   "solution": "z q[0];\nx q[0];"
+   "solution": "z q[0];\nx q[0];",
+   "coupling": ""
   },
   {
    "id": "07-entanglement-ch1",
@@ -335,7 +372,8 @@
    "gates": "h,x,z,cx",
    "max": 4,
    "locked": "",
-   "solution": "x q[0];\nh q[0];\nx q[1];\ncx q[0],q[1];"
+   "solution": "x q[0];\nh q[0];\nx q[1];\ncx q[0],q[1];",
+   "coupling": ""
   },
   {
    "id": "07-entanglement-ch2",
@@ -344,7 +382,8 @@
    "gates": "h,cx",
    "max": 4,
    "locked": "",
-   "solution": "h q[0];\ncx q[0],q[1];\ncx q[1],q[2];\ncx q[2],q[3];"
+   "solution": "h q[0];\ncx q[0],q[1];\ncx q[1],q[2];\ncx q[2],q[3];",
+   "coupling": ""
   },
   {
    "id": "07-entanglement-ch3",
@@ -353,7 +392,8 @@
    "gates": "ry,ch,cx,x,ccx",
    "max": 5,
    "locked": "",
-   "solution": "ry(2*acos(1/sqrt(3))) q[0];\nch q[0],q[1];\ncx q[1],q[2];\ncx q[0],q[1];\nx q[0];"
+   "solution": "ry(2*acos(1/sqrt(3))) q[0];\nch q[0],q[1];\ncx q[1],q[2];\ncx q[0],q[1];\nx q[0];",
+   "coupling": ""
   },
   {
    "id": "08-multi-qubit-gates-circuits-ch1",
@@ -362,7 +402,8 @@
    "gates": "h,cx",
    "max": 5,
    "locked": "",
-   "solution": "h q[0];\nh q[1];\ncx q[0],q[1];\nh q[0];\nh q[1];"
+   "solution": "h q[0];\nh q[1];\ncx q[0],q[1];\nh q[0];\nh q[1];",
+   "coupling": ""
   },
   {
    "id": "08-multi-qubit-gates-circuits-ch2",
@@ -371,7 +412,8 @@
    "gates": "h,cx",
    "max": 3,
    "locked": "",
-   "solution": "h q[1];\ncx q[0],q[1];\nh q[1];"
+   "solution": "h q[1];\ncx q[0],q[1];\nh q[1];",
+   "coupling": ""
   },
   {
    "id": "08-multi-qubit-gates-circuits-ch3",
@@ -380,7 +422,8 @@
    "gates": "cx",
    "max": 3,
    "locked": "",
-   "solution": "cx q[0],q[1];\ncx q[1],q[0];\ncx q[0],q[1];"
+   "solution": "cx q[0],q[1];\ncx q[1],q[0];\ncx q[0],q[1];",
+   "coupling": ""
   },
   {
    "id": "08-multi-qubit-gates-circuits-ch4",
@@ -389,7 +432,38 @@
    "gates": "h,t,tdg,cx",
    "max": 15,
    "locked": "",
-   "solution": "h q[2];\ncx q[1],q[2];\ntdg q[2];\ncx q[0],q[2];\nt q[2];\ncx q[1],q[2];\ntdg q[2];\ncx q[0],q[2];\nt q[1];\nt q[2];\nh q[2];\ncx q[0],q[1];\nt q[0];\ntdg q[1];\ncx q[0],q[1];"
+   "solution": "h q[2];\ncx q[1],q[2];\ntdg q[2];\ncx q[0],q[2];\nt q[2];\ncx q[1],q[2];\ntdg q[2];\ncx q[0],q[2];\nt q[1];\nt q[2];\nh q[2];\ncx q[0],q[1];\nt q[0];\ntdg q[1];\ncx q[0],q[1];",
+   "coupling": ""
+  },
+  {
+   "id": "09-universality-compilation-ch1",
+   "n": 3,
+   "target": "qasm:qreg q[3]; cx q[0],q[2];",
+   "gates": "cx",
+   "max": 4,
+   "locked": "",
+   "solution": "cx q[1],q[2];\ncx q[0],q[1];\ncx q[1],q[2];\ncx q[0],q[1];",
+   "coupling": "0-1,1-2"
+  },
+  {
+   "id": "09-universality-compilation-ch2",
+   "n": 2,
+   "target": "qasm:qreg q[2]; ch q[0],q[1];",
+   "gates": "ry,cx",
+   "max": 3,
+   "locked": "",
+   "solution": "ry(pi/4) q[1];\ncx q[0],q[1];\nry(-pi/4) q[1];",
+   "coupling": ""
+  },
+  {
+   "id": "09-universality-compilation-ch3",
+   "n": 3,
+   "target": "qasm:qreg q[3]; x q[0]; ccx q[0],q[1],q[2]; x q[0];",
+   "gates": "x,ccx,cx",
+   "max": 3,
+   "locked": "",
+   "solution": "x q[0];\nccx q[0],q[1],q[2];\nx q[0];",
+   "coupling": ""
   }
  ]
 }

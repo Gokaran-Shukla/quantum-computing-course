@@ -62,6 +62,7 @@
     let panel = el.dataset.panel || panels[0];
     const allowed = el.dataset.gates ? el.dataset.gates.split(",").map((s) => s.trim()) : null;
     const maxGates = +(el.dataset.maxgates || 0);
+    const coupling = el.dataset.coupling ? new Set(el.dataset.coupling.split(",").map((p) => p.split("-").map(Number).sort((a, b) => a - b).join("-"))) : null;
     const src = (el.querySelector("textarea.qasm") || {}).value || `qreg q[${el.dataset.n || 2}];`;
     const lockedSrc = (el.querySelector("textarea.locked") || {}).value || "";
     const maxQ = +(el.dataset.maxq || 8);
@@ -189,7 +190,7 @@
       el.querySelector(".cm-stepv").textContent = (step == null || step >= nc) ? `after all ${nc} column${nc === 1 ? "" : "s"}` : `after column ${step} of ${nc}`;
       const nq = el.querySelector(".cm-nqv"); if (nq) nq.textContent = circ.n;
       const cnt = circ.ops.filter((o) => !o.locked && o.g !== "barrier").length;
-      el.querySelector(".cm-info").textContent = `${cnt} gate${cnt === 1 ? "" : "s"}${maxGates ? ` (at most ${maxGates})` : ""} · depth ${nc}`;
+      el.querySelector(".cm-info").textContent = `${cnt} gate${cnt === 1 ? "" : "s"}${maxGates ? ` (at most ${maxGates})` : ""} · depth ${nc}${coupling ? ` · connected pairs: ${[...coupling].join(", ")}` : ""}`;
       el.querySelectorAll(".cm-pg").forEach((b) => b.classList.toggle("armed", b.dataset.g === armed));
     }
 
@@ -491,6 +492,7 @@
         try {
           if (user.some((o) => o.g === "measure" || o.g === "reset" || o.cond)) throw new Error("leave out measurements: the check compares quantum states");
           if (allowed && user.some((o) => !allowed.includes(o.g))) throw new Error("use only the gates in the palette");
+          if (coupling) { const bad = user.find((o) => o.q.length === 2 && !coupling.has(Math.min(...o.q) + "-" + Math.max(...o.q))); if (bad) throw new Error(`q${bad.q[0]} and q${bad.q[1]} are not connected on this chip (allowed pairs: ${[...coupling].join(", ")})`); }
           if (maxGates && user.length > maxGates) throw new Error(`use at most ${maxGates} gates (you have ${user.length})`);
           const full = { n: circ.n, ops: circ.ops };
           if (target.startsWith("state:")) {

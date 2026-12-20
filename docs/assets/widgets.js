@@ -438,4 +438,41 @@
     if (args && presets[args]) b.querySelector(".pt-c").value = args;
     draw();
   };
+
+  /* ------------------------------------------------------------ approximating a gate with H and T (brute force) */
+  W.htapprox = function (el) {
+    const b = head(el, "Approximating a gate with only H and T, by brute force",
+      "{H, T} is a finite gate set, yet it can approximate every single-qubit gate. This searches every word T^k₀ H T^k₁ H … H T^kₘ (k = 0…7) with up to m Hadamards, which is 8^(m+1) words, and reports the best approximation of U(θ, φ, λ) found so far.");
+    b.innerHTML = `<div class="w-row">target U(θ, φ, λ): θ <input class="ha-t" value="0.7" size="6"> φ <input class="ha-p" value="1.1" size="6"> λ <input class="ha-l" value="0.3" size="6"> <button class="btn small ha-go">Search</button> <span class="ha-st muted small"></span></div><div class="ha-out"></div>`;
+    const c = Math.SQRT1_2;
+    const m2 = (x, y) => [x[0] * y[0] - x[1] * y[1], x[0] * y[1] + x[1] * y[0]], ad = (x, y) => [x[0] + y[0], x[1] + y[1]];
+    const mul = (A, B) => [ad(m2(A[0], B[0]), m2(A[1], B[2])), ad(m2(A[0], B[1]), m2(A[1], B[3])), ad(m2(A[2], B[0]), m2(A[3], B[2])), ad(m2(A[2], B[1]), m2(A[3], B[3]))];
+    const H = [[c, 0], [c, 0], [c, 0], [-c, 0]];
+    const Tk = Array.from({ length: 8 }, (_, k) => [[1, 0], [0, 0], [0, 0], [Math.cos(k * PI / 4), Math.sin(k * PI / 4)]]);
+    function dist(U, V) {
+      let re = 0, im = 0;
+      for (let i = 0; i < 4; i++) { re += U[i][0] * V[i][0] + U[i][1] * V[i][1]; im += U[i][0] * V[i][1] - U[i][1] * V[i][0]; }
+      return Math.sqrt(Math.max(0, 1 - Math.hypot(re, im) / 2));
+    }
+    const wordText = (w) => w.map((k, i) => (i ? "H " : "") + (k ? `T${k > 1 ? "^" + k : ""} ` : "")).join("").trim() || "I";
+    function run() {
+      let a; try { a = [".ha-t", ".ha-p", ".ha-l"].map((q) => window.QSim.evalExpr(b.querySelector(q).value)); } catch (e) { b.querySelector(".ha-st").textContent = e.message; return; }
+      const G = window.QSim.GATES.u.m(a), target = [G[0][0], G[0][1], G[1][0], G[1][1]];
+      let layer = Tk.map((M, k) => ({ M, w: [k] })), best = null, rows = [], t0 = performance.now(), count = 0;
+      const consider = (M, w) => { count++; const d = dist(M, target); if (!best || d < best.d - 1e-12) best = { d, w }; };
+      for (let m = 0; m <= 5; m++) {
+        if (m < 5) layer.forEach((x) => consider(x.M, x.w));
+        else { // last level on the fly
+          for (const x of layer) { const HM = mul(H, x.M); for (let k = 0; k < 8; k++) consider(mul(Tk[k], HM), x.w.concat([k])); }
+        }
+        rows.push(`<tr><td>${m}</td><td>${count.toLocaleString()}</td><td><b>${best.d.toExponential(2)}</b></td><td><code>${esc(wordText(best.w))}</code></td><td>${best.w.filter((k) => k % 2).length}</td></tr>`);
+        if (m < 4) { const next = []; for (const x of layer) { const HM = mul(H, x.M); for (let k = 0; k < 8; k++) next.push({ M: mul(Tk[k], HM), w: x.w.concat([k]) }); } layer = next; }
+        else if (m === 4) { /* keep layer: level 5 is generated on the fly */ }
+      }
+      b.querySelector(".ha-st").textContent = `searched in ${Math.round(performance.now() - t0)} ms`;
+      b.querySelector(".ha-out").innerHTML = `<table class="w-table"><tr><th>up to m H gates</th><th>words searched</th><th>best error so far</th><th>best word (time order)</th><th>T-count</th></tr>${rows.join("")}</table>
+        <p class="small muted">d(U,V) = √(1 − |Tr U†V|/2) ignores global phase. T² = S, T⁴ = Z and T⁶ = S† are Clifford, so only odd powers cost a T gate. Brute force improves only slowly: a quarter of a million words buys an error of a few per cent. Reaching 10⁻³ takes words with about 30 T gates, far too many to search, but the Solovay–Kitaev recursion and number-theoretic synthesis construct such words directly.</p>`;
+    }
+    b.querySelector(".ha-go").onclick = () => { b.querySelector(".ha-st").textContent = "searching…"; setTimeout(run, 20); };
+  };
 })();
