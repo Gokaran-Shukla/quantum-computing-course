@@ -1280,4 +1280,54 @@
     b.querySelectorAll("select,input").forEach((x) => x.addEventListener("input", draw));
     hist = [[theta, Ex(theta)]]; document.addEventListener("cu-theme", draw); draw();
   };
+  W.qaoa = function (el) {
+    const b = head(el, "QAOA landscape for MaxCut",
+      "Pick a graph. The heat map shows the expected cut ⟨C⟩ of the depth-1 QAOA state exp(−iβB) exp(−iγC)|+⟩ⁿ over the angles (γ, β); brighter is better. Click anywhere on the map to choose angles and see the distribution of cut values you would sample.");
+    const GRAPHS = {
+      ring6: { name: "ring of 6 (bipartite)", n: 6, e: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0]] },
+      cube: { name: "cube graph, 8 nodes (3-regular, bipartite)", n: 8, e: [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]] },
+      prism: { name: "triangular prism, 6 nodes (3-regular, with triangles)", n: 6, e: [[0, 1], [1, 2], [2, 0], [3, 4], [4, 5], [5, 3], [0, 3], [1, 4], [2, 5]] },
+      petersen: { name: "Petersen graph, 10 nodes (3-regular)", n: 10, e: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0], [0, 5], [1, 6], [2, 7], [3, 8], [4, 9], [5, 7], [7, 9], [9, 6], [6, 8], [8, 5]] },
+      k5: { name: "complete graph K5", n: 5, e: [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [1, 3], [1, 4], [2, 3], [2, 4], [3, 4]] },
+    };
+    b.innerHTML = `<div class="w-row">graph <select class="qa-g">${Object.entries(GRAPHS).map(([k, g]) => `<option value="${k}"${k === "prism" ? " selected" : ""}>${g.name}</option>`).join("")}</select></div>
+      <div class="w-grid2"><div class="qa-hm" style="cursor:crosshair"></div><div><div class="qa-gr"></div><div class="qa-hist"></div></div></div><div class="qa-read w-read"></div>`;
+    const R = 48, cv = canvas(b.querySelector(".qa-hm"), 300, 300), X = cv.ctx;
+    let G, cost, cmax, grid, sel = null;
+    function stateP1(g, bt) {
+      const n = G.n, N = 1 << n; let re = new Float64Array(N), im = new Float64Array(N); const a = 1 / Math.sqrt(N);
+      for (let z = 0; z < N; z++) { re[z] = a * Math.cos(-g * cost[z]); im[z] = a * Math.sin(-g * cost[z]); }
+      const c = Math.cos(bt), s = Math.sin(bt);   // exp(-i beta X) = c I - i s X
+      for (let q = 0; q < n; q++) { const bit = 1 << q; for (let z = 0; z < N; z++) if (!(z & bit)) { const y = z | bit, ar = re[z], ai = im[z], br = re[y], bi = im[y];
+        re[z] = c * ar + s * bi; im[z] = c * ai - s * br; re[y] = c * br + s * ai; im[y] = c * bi - s * ar; } }
+      return Array.from(re, (r, i) => r * r + im[i] * im[i]);
+    }
+    function reset() {
+      G = GRAPHS[b.querySelector(".qa-g").value]; const N = 1 << G.n; cost = new Float64Array(N);
+      for (let z = 0; z < N; z++) cost[z] = G.e.reduce((acc, [i, j]) => acc + (((z >> i) ^ (z >> j)) & 1), 0);
+      cmax = Math.max(...cost); grid = [];
+      for (let i = 0; i < R; i++) { grid.push([]); for (let j = 0; j < R; j++) { const g = (i + 0.5) / R * PI, bt = (j + 0.5) / R * (PI / 2); const P = stateP1(g, bt); grid[i].push(P.reduce((a, p, z) => a + p * cost[z], 0)); } }
+      let best = [0, 0, -1]; grid.forEach((row, i) => row.forEach((v, j) => { if (v > best[2]) best = [i, j, v]; }));
+      sel = [(best[0] + 0.5) / R * PI, (best[1] + 0.5) / R * (PI / 2)]; draw();
+    }
+    function draw() {
+      const W = 300, cell = W / R, lo = Math.min(...grid.flat()), hi = Math.max(...grid.flat());
+      for (let i = 0; i < R; i++) for (let j = 0; j < R; j++) { const t = (grid[i][j] - lo) / (hi - lo || 1); X.fillStyle = `hsl(${250 - 200 * t}, 70%, ${20 + 50 * t}%)`; X.fillRect(i * cell, W - (j + 1) * cell, cell + 0.5, cell + 0.5); }
+      X.strokeStyle = "#fff"; X.lineWidth = 2; X.beginPath(); X.arc((sel[0] / PI) * W, W - (sel[1] / (PI / 2)) * W, 7, 0, 2 * PI); X.stroke(); X.lineWidth = 1;
+      X.fillStyle = "#fff"; X.font = "11px system-ui"; X.fillText("γ →  (0 … π)", 8, W - 8); X.save(); X.translate(14, W - 30); X.rotate(-PI / 2); X.fillText("β →  (0 … π/2)", 0, 0); X.restore();
+      // graph drawing
+      const n = G.n, pos = Array.from({ length: n }, (_, k) => [90 + 70 * Math.cos((2 * PI * k) / n - PI / 2), 80 + 70 * Math.sin((2 * PI * k) / n - PI / 2)]);
+      const P = stateP1(sel[0], sel[1]); let zbest = 0; P.forEach((p, z) => { if (cost[z] === cmax && p > P[zbest] * (cost[zbest] === cmax ? 1 : 0)) zbest = z; });
+      let svg = `<svg viewBox="0 0 180 160" style="width:180px">`;
+      G.e.forEach(([i, j]) => { const cut = ((zbest >> i) ^ (zbest >> j)) & 1; svg += `<line x1="${pos[i][0]}" y1="${pos[i][1]}" x2="${pos[j][0]}" y2="${pos[j][1]}" stroke="${cut ? "#e2552e" : "var(--muted)"}" stroke-width="${cut ? 2.5 : 1}" ${cut ? "" : 'stroke-dasharray="3 3"'}/>`; });
+      pos.forEach(([x, y], k) => { svg += `<circle cx="${x}" cy="${y}" r="9" fill="${(zbest >> k) & 1 ? "#2f7de1" : "var(--card)"}" stroke="var(--ink)"/><text x="${x}" y="${y + 4}" text-anchor="middle" font-size="9" fill="${(zbest >> k) & 1 ? "#fff" : "var(--ink)"}">${k}</text>`; });
+      b.querySelector(".qa-gr").innerHTML = svg + `</svg><div class="small muted">a maximum cut (red edges are cut)</div>`;
+      const dist = new Array(cmax + 1).fill(0); P.forEach((p, z) => (dist[cost[z]] += p));
+      b.querySelector(".qa-hist").innerHTML = bars(dist, dist.map((_, k) => String(k)), { max: Math.max(...dist) });
+      const exp = P.reduce((a, p, z) => a + p * cost[z], 0), rnd = G.e.length / 2;
+      b.querySelector(".qa-read").innerHTML = `γ = ${sel[0].toFixed(3)}, β = ${sel[1].toFixed(3)} · ⟨C⟩ = <b>${exp.toFixed(3)}</b> of max cut <b>${cmax}</b> · approximation ratio <b>${(exp / cmax).toFixed(3)}</b> (random guessing: ${(rnd / cmax).toFixed(3)}) · probability of sampling a maximum cut: <b>${(100 * dist[cmax]).toFixed(1)} %</b>. The histogram shows the probability of each cut value. Depth p = 1 can't reach the optimum on most graphs; deeper circuits can.`;
+    }
+    b.querySelector(".qa-hm").addEventListener("click", (ev) => { const r = ev.currentTarget.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width, y = 1 - (ev.clientY - r.top) / r.height; sel = [x * PI, y * (PI / 2)]; draw(); });
+    b.querySelector(".qa-g").addEventListener("change", reset); document.addEventListener("cu-theme", draw); reset();
+  };
 })();

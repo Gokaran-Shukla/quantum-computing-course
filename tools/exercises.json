@@ -503,6 +503,20 @@
    "solution": "import numpy as np\n\ndef ansatz(theta):\n    psi = np.zeros(4)\n    psi[0b01] = np.cos(theta / 2)\n    psi[0b10] = np.sin(theta / 2)\n    return psi\n\ndef energy(theta, H):\n    psi = ansatz(theta)\n    return float(psi @ H @ psi)\n\ndef shift_gradient(theta, H):\n    return (energy(theta + np.pi / 2, H) - energy(theta - np.pi / 2, H)) / 2",
    "starter": "import numpy as np\n\ndef energy(theta, H):\n    return 0.0\n\ndef shift_gradient(theta, H):\n    return 0.0",
    "tests": "import numpy as np\nfrom functools import reduce\nI, X, Z = np.eye(2), np.array([[0, 1], [1, 0]]), np.diag([1.0, -1])\nk = lambda a, b: np.kron(a, b)\nH = (-1.052373245772859 * k(I, I) + 0.39793742484318045 * k(I, Z) - 0.39793742484318045 * k(Z, I)\n     - 0.01128010425623538 * k(Z, Z) + 0.18093119978423156 * k(X, X))\nfor th in (-2.0, -0.3, 0.7, 2.5):\n    fd = (energy(th + 1e-6, H) - energy(th - 1e-6, H)) / 2e-6\n    check(abs(shift_gradient(th, H) - fd) < 1e-6, f\"parameter shift matches finite difference at theta = {th}\")\nth_star = -np.arctan(0.18093119978423156 / (2 * 0.39793742484318045))\ncheck(abs(shift_gradient(th_star, H)) < 1e-12, \"gradient vanishes at the optimum\")\ncheck(abs(energy(th_star, H) - np.linalg.eigvalsh(H)[0]) < 1e-9, \"and the energy is the exact ground energy\")"
+  },
+  {
+   "id": "27-qaoa-optimization-ex1",
+   "title": "QUBO to Ising",
+   "solution": "import numpy as np\n\ndef qubo_to_ising(Q):\n    Q = np.asarray(Q, dtype=float)\n    n = len(Q)\n    S = (Q + Q.T) / 2                         # symmetrise: x^T Q x = x^T S x\n    J = np.zeros((n, n)); h = np.zeros(n); offset = 0.0\n    for i in range(n):\n        # S_ii x_i^2 = S_ii x_i = S_ii (1 - z_i)/2\n        offset += S[i, i] / 2\n        h[i] -= S[i, i] / 2\n        for j in range(i + 1, n):\n            # 2 S_ij x_i x_j = 2 S_ij (1 - z_i)(1 - z_j)/4\n            c = 2 * S[i, j] / 4\n            offset += c; h[i] -= c; h[j] -= c; J[i, j] += c\n    return J, h, offset",
+   "starter": "import numpy as np\n\ndef qubo_to_ising(Q):\n    n = len(Q)\n    return np.zeros((n, n)), np.zeros(n), 0.0",
+   "tests": "import numpy as np, itertools\nrng = np.random.default_rng(4)\nfor _ in range(3):\n    Q = rng.normal(size=(5, 5))\n    J, h, off = qubo_to_ising(Q)\n    ok = True\n    for x in itertools.product([0, 1], repeat=5):\n        x = np.array(x); z = 1 - 2 * x\n        ok &= np.isclose(x @ Q @ x, z @ np.triu(J, 1) @ z + h @ z + off)\n    check(ok, \"same energy for all 32 assignments\")\nJ, h, off = qubo_to_ising([[0, 2], [0, 0]])\ncheck(np.isclose(J[0, 1], 0.5) and np.allclose(h, [-0.5, -0.5]) and np.isclose(off, 0.5), \"2 x0 x1 = (1 - z0 - z1 + z0 z1)/2\")"
+  },
+  {
+   "id": "27-qaoa-optimization-ex3",
+   "title": "Simulate QAOA",
+   "solution": "import numpy as np\n\ndef cost_vector(n, edges):\n    z = np.arange(2 ** n)\n    bits = (z[:, None] >> np.arange(n)) & 1          # bits[z, i] = bit i of z\n    return sum(bits[:, i] ^ bits[:, j] for i, j in edges).astype(float)\n\ndef qaoa_state(gammas, betas, n, C):\n    psi = np.ones(2 ** n, complex) / np.sqrt(2 ** n)\n    for g, b in zip(gammas, betas):\n        psi = psi * np.exp(-1j * g * C)                  # cost layer\n        t = psi.reshape([2] * n)\n        c, s = np.cos(b), -1j * np.sin(b)                # e^{-i b X} = cos b I - i sin b X\n        for q in range(n):\n            a0, a1 = np.take(t, 0, axis=q), np.take(t, 1, axis=q)\n            t = np.stack([c * a0 + s * a1, s * a0 + c * a1], axis=q)\n        psi = t.reshape(-1)\n    return psi\n\ndef qaoa_expectation(gammas, betas, n, edges):\n    C = cost_vector(n, edges)\n    return float(np.abs(qaoa_state(gammas, betas, n, C)) ** 2 @ C)",
+   "starter": "import numpy as np\n\ndef cost_vector(n, edges):\n    return np.zeros(2 ** n)\n\ndef qaoa_expectation(gammas, betas, n, edges):\n    return 0.0",
+   "tests": "import numpy as np\nring = [(i, (i + 1) % 6) for i in range(6)]\nC = cost_vector(6, ring)\ncheck(C.max() == 6 and C[0] == 0 and C[0b010101] == 6, \"even ring: alternating colouring cuts every edge\")\ncheck(abs(qaoa_expectation([0.0], [0.0], 6, ring) - 3) < 1e-12, \"angles zero: uniform superposition, half the edges\")\ncheck(abs(qaoa_expectation([np.pi / 2], [np.pi / 8], 2, [(0, 1)]) - 1) < 1e-9, \"single edge: depth 1 is exact\")\nfrom scipy.optimize import minimize\nbest = max(-minimize(lambda x: -qaoa_expectation([x[0]], [x[1]], 6, ring), x0, method=\"Nelder-Mead\").fun\n           for x0 in ([0.5, 0.3], [1.0, 0.5], [2.5, 1.2]))\ncheck(abs(best / 6 - 0.75) < 1e-3, \"ring, p = 1: ratio (2p+1)/(2p+2) = 0.75\")"
   }
  ],
  "challenges": [
@@ -1014,6 +1028,16 @@
    "max": 3,
    "locked": "",
    "solution": "ry(-0.2236) q[0];\nx q[1];\ncx q[0],q[1];",
+   "coupling": ""
+  },
+  {
+   "id": "27-qaoa-optimization-ch1",
+   "n": 2,
+   "target": "probs:0,0.5,0.5,0",
+   "gates": "h,rzz,rx",
+   "max": 5,
+   "locked": "",
+   "solution": "h q[0];\nh q[1];\nrzz(-pi/2) q[0],q[1];\nrx(pi/4) q[0];\nrx(pi/4) q[1];",
    "coupling": ""
   }
  ]
