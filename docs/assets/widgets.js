@@ -885,4 +885,70 @@
     ["tr-n", "tr-h", "tr-dt", "tr-obs"].forEach((c) => b.querySelector("." + c).addEventListener("input", draw));
     document.addEventListener("cu-theme", draw); draw();
   };
+  W.qsp = function (el) {
+    const b = head(el, "Quantum signal processing: polynomials from phases",
+      "A single qubit alternates the signal rotation W(x) = exp(i·arccos(x)·X) with phase rotations exp(iφₖZ). The top-left matrix element is a polynomial P(x) of degree d. With all phases zero it is the Chebyshev polynomial T_d(x). Pick a target and press Fit: gradient descent finds phases that make Re P(x) approximate it. These polynomials, applied to the eigenvalues or singular values of a block-encoded matrix, give search, Hamiltonian simulation and matrix inversion.");
+    b.innerHTML = `<div class="w-row">target <select class="qs-t"><option value="cheb">Chebyshev T_d (all phases 0)</option><option value="sign" selected>sign(x) (search, phase estimation)</option><option value="thr">threshold |x| &gt; ½ (eigenvalue filter)</option><option value="cos">cos(4x) (Hamiltonian simulation)</option><option value="inv">1/(4x) for |x| ≥ ¼ (matrix inversion, κ = 4)</option></select>
+      degree d <input type="range" class="qs-d" min="1" max="31" value="15"> <span class="qs-dv"></span>
+      <button class="btn small qs-fit">Fit</button><button class="btn small ghost qs-zero">Zero phases</button></div>
+      <div class="qs-cv"></div><div class="qs-ph w-read" style="font-family:var(--mono);font-size:12px"></div><div class="qs-read w-read"></div>`;
+    const cv = canvas(b.querySelector(".qs-cv"), 640, 260), X = cv.ctx;
+    const cm = (p, q) => [p[0] * q[0] - p[1] * q[1], p[0] * q[1] + p[1] * q[0]], ca = (p, q) => [p[0] + q[0], p[1] + q[1]];
+    function P(ph, x) {
+      const s = Math.sqrt(Math.max(0, 1 - x * x)); let a = [Math.cos(ph[0]), Math.sin(ph[0])], bb = [0, 0], c = [0, 0], d = [Math.cos(ph[0]), -Math.sin(ph[0])];
+      for (let k = 1; k < ph.length; k++) {
+        const is = [0, s], xx = [x, 0], na = ca(cm(a, xx), cm(bb, is)), nb = ca(cm(a, is), cm(bb, xx)), nc = ca(cm(c, xx), cm(d, is)), nd = ca(cm(c, is), cm(d, xx));
+        const ep = [Math.cos(ph[k]), Math.sin(ph[k])], em = [ep[0], -ep[1]]; a = cm(na, ep); bb = cm(nb, em); c = cm(nc, ep); d = cm(nd, em);
+      }
+      return a;
+    }
+    const targets = {
+      cheb: null,
+      sign: (x) => (Math.abs(x) < 0.15 ? [0, 0] : [0.9 * Math.sign(x), 1]),
+      thr: (x) => (Math.abs(x) > 0.6 ? [0.9, 1] : Math.abs(x) < 0.4 ? [0, 1] : [0, 0]),
+      cos: (x) => [0.95 * Math.cos(4 * x), 1],
+      inv: (x) => (Math.abs(x) < 0.25 ? [0, 0] : [0.9 / (4 * x), 1]),
+    };
+    const parity = { sign: 1, inv: 1, thr: 0, cos: 0 };
+    let ph = [], running = null, iter = 0;
+    function degree() {
+      let d = +b.querySelector(".qs-d").value; const t = b.querySelector(".qs-t").value;
+      if (t in parity && d % 2 !== parity[t]) { d += 1; if (d > 31) d -= 2; b.querySelector(".qs-d").value = d; }
+      b.querySelector(".qs-dv").textContent = d; return d;
+    }
+    function init() { stop(); const d = degree(); ph = new Array(d + 1).fill(0); if (b.querySelector(".qs-t").value !== "cheb") { ph[0] = Math.PI / 4; ph[d] = Math.PI / 4; } iter = 0; draw(); }
+    function stop() { if (running) cancelAnimationFrame(running); running = null; b.querySelector(".qs-fit").textContent = "Fit"; }
+    function grid(tf) { const xs = [], fs = [], ws = []; for (let i = 0; i < 80; i++) { const x = Math.cos(PI * (i + 0.5) / 80), [f, w] = tf(x); xs.push(x); fs.push(f); ws.push(w); } return { xs, fs, ws }; }
+    function fit() {
+      const t = b.querySelector(".qs-t").value; if (!targets[t]) { init(); return; }
+      if (running) { stop(); return; }
+      b.querySelector(".qs-fit").textContent = "Stop";
+      const G = grid(targets[t]), loss = (p) => G.xs.reduce((L, x, i) => L + G.ws[i] * (P(p, x)[0] - G.fs[i]) ** 2, 0) / G.xs.length;
+      let m = ph.map(() => 0), v = ph.map(() => 0);
+      const step = () => {
+        for (let r = 0; r < 25; r++) {
+          iter++; const L0 = loss(ph), g = ph.map((_, k) => { const q = ph.slice(); q[k] += 1e-6; return (loss(q) - L0) / 1e-6; });
+          ph = ph.map((p, k) => { m[k] = 0.9 * m[k] + 0.1 * g[k]; v[k] = 0.999 * v[k] + 0.001 * g[k] ** 2; return p - 0.05 * (m[k] / (1 - 0.9 ** iter)) / (Math.sqrt(v[k] / (1 - 0.999 ** iter)) + 1e-9); });
+        }
+        draw(loss(ph)); if (iter < 2000) running = requestAnimationFrame(step); else stop();
+      };
+      running = requestAnimationFrame(step);
+    }
+    function draw(L) {
+      const W = 640, H = 260, px = (x) => 40 + (x + 1) / 2 * (W - 60), py = (y) => H / 2 - y * (H / 2 - 20), t = b.querySelector(".qs-t").value, d = ph.length - 1;
+      X.clearRect(0, 0, W, H); X.strokeStyle = css("--line"); X.beginPath(); [-1, 0, 1].forEach((y) => { X.moveTo(40, py(y)); X.lineTo(W - 20, py(y)); }); [-1, 0, 1].forEach((x) => { X.moveTo(px(x), 10); X.lineTo(px(x), H - 10); }); X.stroke();
+      X.fillStyle = css("--ink"); X.font = "11px system-ui"; [-1, 0, 1].forEach((y) => X.fillText(String(y), 20, py(y) + 4)); X.fillText("x = −1", px(-1) - 12, H - 1); X.fillText("x = 1", px(1) - 30, H - 1);
+      const tf = targets[t] || ((x) => [Math.cos(d * Math.acos(x)), 1]);
+      X.fillStyle = "rgba(120,120,120,0.35)"; for (let i = 0; i <= 200; i++) { const x = -1 + i / 100, [f, w] = tf(x); if (w) X.fillRect(px(x) - 1.5, py(f) - 1.5, 3, 3); }
+      const curve = (fn, col, wid, dash) => { X.strokeStyle = col; X.lineWidth = wid; X.setLineDash(dash || []); X.beginPath(); for (let i = 0; i <= 400; i++) { const x = -1 + i / 200, y = fn(x); i ? X.lineTo(px(x), py(y)) : X.moveTo(px(x), py(y)); } X.stroke(); X.setLineDash([]); X.lineWidth = 1; };
+      curve((x) => P(ph, x)[1], "#9b6bd6", 1.2, [4, 3]); curve((x) => P(ph, x)[0], "#e2552e", 2.2);
+      X.fillStyle = css("--card") || "#fff"; X.globalAlpha = 0.85; X.fillRect(W - 96, 8, 80, 46); X.globalAlpha = 1;
+      X.fillStyle = "#e2552e"; X.fillText("Re P(x)", W - 90, 20); X.fillStyle = "#9b6bd6"; X.fillText("Im P(x)", W - 90, 34); X.fillStyle = "rgb(120,120,120)"; X.fillText("target", W - 90, 48);
+      b.querySelector(".qs-ph").textContent = "φ = [" + ph.map((p) => p.toFixed(3)).join(", ") + "]";
+      b.querySelector(".qs-read").innerHTML = `degree <b>${d}</b> (${d + 1} phases)` + (L !== undefined ? ` · iteration ${iter} · mean squared error <b>${L.toExponential(2)}</b>` : "") + ` · |P(x)| ≤ 1 always (it is a matrix element of a unitary), and P has the parity of d, which is why odd targets need odd degree. ` + (t === "cheb" ? "Move the degree slider: T_d oscillates d times across [−1, 1]." : "Raise the degree to sharpen the approximation; the error falls exponentially for smooth targets (cos) and more slowly for jumps (sign, threshold).");
+    }
+    b.querySelector(".qs-fit").onclick = fit; b.querySelector(".qs-zero").onclick = () => { stop(); ph = ph.map(() => 0); iter = 0; draw(); };
+    b.querySelector(".qs-t").addEventListener("change", init); b.querySelector(".qs-d").addEventListener("input", init);
+    document.addEventListener("cu-theme", () => draw()); init();
+  };
 })();

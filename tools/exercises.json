@@ -377,6 +377,20 @@
    "solution": "import numpy as np\nfrom scipy.linalg import expm\n\ndef qdrift_channel(terms, t, N, rho):\n    lam = sum(abs(h) for h, _ in terms)\n    tau = lam * t / N\n    Us = [expm(-1j * np.sign(h) * P * tau) for h, P in terms]\n    ps = [abs(h) / lam for h, _ in terms]\n    for _ in range(N):\n        rho = sum(p * U @ rho @ U.conj().T for p, U in zip(ps, Us))\n    return rho",
    "starter": "import numpy as np\nfrom scipy.linalg import expm\n\ndef qdrift_channel(terms, t, N, rho):\n    return rho",
    "tests": "import numpy as np\nfrom scipy.linalg import expm\nfrom functools import reduce\nPm = {\"I\": np.eye(2), \"X\": np.array([[0, 1], [1, 0]]), \"Y\": np.array([[0, -1j], [1j, 0]]), \"Z\": np.diag([1.0, -1])}\ndef pauli(s): return reduce(np.kron, [Pm[c] for c in s])\nterms = [(1.0, pauli(\"ZZI\")), (1.0, pauli(\"IZZ\")), (0.7, pauli(\"XII\")), (0.7, pauli(\"IXI\")), (0.7, pauli(\"IIX\")), (0.3, pauli(\"YYI\")), (-0.4, pauli(\"IYY\"))]\nH = sum(h * P for h, P in terms); psi = np.zeros(8); psi[0] = 1; rho0 = np.outer(psi, psi)\nU = expm(-1j * H); exact = U @ rho0 @ U.conj().T\ndef td(a, b): return 0.5 * np.abs(np.linalg.eigvalsh(a - b)).sum()\nd = [td(qdrift_channel(terms, 1.0, N, rho0), exact) for N in (100, 400)]\ncheck(3.3 < d[0] / d[1] < 4.7, \"error proportional to 1/N\")\nlam = sum(abs(h) for h, _ in terms)\ncheck(d[1] <= 2 * lam ** 2 / 400, \"Campbell's bound 2 lambda^2 t^2 / N holds\")\ncheck(np.isclose(np.trace(qdrift_channel(terms, 1.0, 50, rho0)).real, 1), \"the channel preserves the trace\")"
+  },
+  {
+   "id": "20-block-encodings-qsvt-hhl-ex2",
+   "title": "Build an LCU block encoding",
+   "solution": "import numpy as np\n\ndef lcu_block_encoding(coeffs, unitaries):\n    m, d = len(coeffs), unitaries[0].shape[0]\n    alpha = sum(abs(c) for c in coeffs)\n    Us = [np.sign(c) * U if c != 0 else U for c, U in zip(coeffs, unitaries)]   # absorb signs\n    v = np.sqrt(np.abs(coeffs) / alpha)\n    M = np.column_stack([v, np.random.default_rng(0).normal(size=(m, m - 1))])\n    prep, _ = np.linalg.qr(M)\n    prep *= np.sign(prep[:, 0] @ v)                   # make the first column +v, not -v\n    select = np.zeros((m * d, m * d), dtype=complex)\n    for j, U in enumerate(Us):\n        select[j * d:(j + 1) * d, j * d:(j + 1) * d] = U\n    P = np.kron(prep, np.eye(d))\n    return P.conj().T @ select @ P, alpha",
+   "starter": "import numpy as np\n\ndef lcu_block_encoding(coeffs, unitaries):\n    return np.eye(2), 1.0",
+   "tests": "import numpy as np\nX = np.array([[0, 1], [1, 0]], dtype=complex); Z = np.diag([1.0, -1]).astype(complex); Y = np.array([[0, -1j], [1j, 0]]); I = np.eye(2)\nW, a = lcu_block_encoding([1, 1], [X, Z])\ncheck(np.allclose(W.conj().T @ W, np.eye(4)), \"W is unitary\")\ncheck_close(a * W[:2, :2], X + Z, \"top-left block times alpha = X + Z\")\nH = 0.5 * np.kron(Z, Z) - 0.3 * np.kron(X, I) + 0.2 * np.kron(I, Y) + 0.1 * np.kron(X, X)\nW, a = lcu_block_encoding([0.5, -0.3, 0.2, 0.1], [np.kron(Z, Z), np.kron(X, I), np.kron(I, Y), np.kron(X, X)])\ncheck(np.isclose(a, 1.1), \"alpha = sum of |c_j|\")\ncheck_close(a * W[:4, :4], H, \"4-term, 2-qubit Hamiltonian block-encoded\")"
+  },
+  {
+   "id": "20-block-encodings-qsvt-hhl-ex3",
+   "title": "The QSP polynomial",
+   "solution": "import numpy as np\n\ndef qsp_poly(phases, x):\n    s = np.sqrt(1 - x * x)\n    W = np.array([[x, 1j * s], [1j * s, x]])\n    def ph(p):\n        return np.diag([np.exp(1j * p), np.exp(-1j * p)])\n    U = ph(phases[0])\n    for p in phases[1:]:\n        U = U @ W @ ph(p)\n    return U[0, 0]",
+   "starter": "import numpy as np\n\ndef qsp_poly(phases, x):\n    return 0j",
+   "tests": "import numpy as np\nxs = np.linspace(-1, 1, 41)\ncheck(all(np.isclose(qsp_poly([0] * 8, x), np.cos(7 * np.arccos(x))) for x in xs), \"zero phases give the Chebyshev polynomial T_7\")\nrng = np.random.default_rng(1)\nphi = rng.uniform(-np.pi, np.pi, 6)\ncheck(all(abs(qsp_poly(phi, x)) <= 1 + 1e-12 for x in xs), \"|P(x)| <= 1\")\ncheck(all(np.isclose(qsp_poly(phi, -x), -qsp_poly(phi, x)) for x in xs), \"degree 5: P is odd\")\nc = np.polynomial.chebyshev.chebfit(xs, [qsp_poly(phi, x).real for x in xs], 7)\ncheck(np.allclose(c[6:], 0, atol=1e-9), \"Re P has degree at most d = 5\")"
   }
  ],
  "challenges": [
@@ -828,6 +842,16 @@
    "max": 7,
    "locked": "",
    "solution": "h q[0];\nh q[1];\ncx q[0],q[1];\nrz(0.8) q[1];\ncx q[0],q[1];\nh q[0];\nh q[1];",
+   "coupling": ""
+  },
+  {
+   "id": "20-block-encodings-qsvt-hhl-ch1",
+   "n": 2,
+   "target": "qasm:qreg q[2]; h q[0]; x q[0]; cx q[0],q[1]; x q[0]; cz q[0],q[1]; h q[0];",
+   "gates": "h,x,cx,cz",
+   "max": 6,
+   "locked": "",
+   "solution": "h q[0];\nx q[0];\ncx q[0],q[1];\nx q[0];\ncz q[0],q[1];\nh q[0];",
    "coupling": ""
   }
  ]
