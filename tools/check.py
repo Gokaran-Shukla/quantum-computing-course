@@ -91,6 +91,8 @@ def main() -> int:
     for where, code, mode in code_blocks():
         n_blocks += 1
         r = run_py(code, None)
+        if os.environ.get("SHOW"):
+            print(f"----- {where}\n{r['out']}")
         ok = (r["err"] is None) if mode == "" else (r["err"] is not None)
         if not ok:
             bad += 1

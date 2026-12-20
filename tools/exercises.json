@@ -167,6 +167,20 @@
    "solution": "import numpy as np\n\ndef ghz(n):\n    v = np.zeros(2 ** n, dtype=complex)\n    v[0] = v[-1] = 1 / np.sqrt(2)\n    return v\n\ndef w_state(n):\n    v = np.zeros(2 ** n, dtype=complex)\n    for k in range(n):\n        v[1 << (n - 1 - k)] = 1 / np.sqrt(n)\n    return v",
    "starter": "import numpy as np\n\ndef ghz(n):\n    return np.zeros(2 ** n)\n\ndef w_state(n):\n    return np.zeros(2 ** n)",
    "tests": "import numpy as np\nfrom qc import ket, Circuit, partial_trace, purity\ncheck_close(ghz(3), (ket(\"000\") + ket(\"111\")) / np.sqrt(2), \"ghz(3)\")\ncheck_close(w_state(3), (ket(\"001\") + ket(\"010\") + ket(\"100\")) / np.sqrt(3), \"w_state(3)\")\ncheck_close(ghz(5), Circuit(5).h(0).cx(0, 1).cx(1, 2).cx(2, 3).cx(3, 4).state(), \"ghz(5) matches the CNOT-chain circuit\")\ncheck(all(abs(np.linalg.norm(f(n)) - 1) < 1e-12 for f in (ghz, w_state) for n in (2, 4, 7)), \"both are normalised for n = 2, 4, 7\")\ncheck_close(purity(partial_trace(w_state(4), keep=[0])), 1 - 2 * 3 / 16, \"a qubit of W_4: purity 1 - 2(n-1)/n^2 = 5/8\")"
+  },
+  {
+   "id": "08-multi-qubit-gates-circuits-ex3",
+   "title": "Controlled gates on any pair of qubits",
+   "solution": "import numpy as np\n\ndef controlled_on(U, c, t, n):\n    P0, P1, I = np.diag([1, 0]).astype(complex), np.diag([0, 1]).astype(complex), np.eye(2)\n    term0 = term1 = np.array([[1]], dtype=complex)\n    for q in range(n):\n        term0 = np.kron(term0, P0 if q == c else I)\n        term1 = np.kron(term1, P1 if q == c else (U if q == t else I))\n    return term0 + term1",
+   "starter": "import numpy as np\n\ndef controlled_on(U, c, t, n):\n    return np.kron(np.diag([1, 0]), np.eye(2)) + np.kron(np.diag([0, 1]), U)",
+   "tests": "import numpy as np\nfrom qc import X, Z, H, Rz, Circuit, CX\ncheck_close(controlled_on(X, 0, 1, 2), CX, \"CNOT(0 -> 1) on 2 qubits\")\ncheck_close(controlled_on(X, 1, 0, 2), Circuit(2).cx(1, 0).unitary(), \"CNOT(1 -> 0): the control has the larger index\")\ncheck_close(controlled_on(Z, 2, 0, 3), Circuit(3).cz(2, 0).unitary(), \"CZ between qubits 2 and 0 of 3\")\ncheck_close(controlled_on(Rz(0.6), 0, 2, 3), Circuit(3).crz(0.6, 0, 2).unitary(), \"CRz(0.6) from qubit 0 to qubit 2, skipping qubit 1\")\ncheck_close(controlled_on(H, 3, 1, 4) @ controlled_on(H, 3, 1, 4), np.eye(16), \"C(H) squared is the identity\")"
+  },
+  {
+   "id": "08-multi-qubit-gates-circuits-ex6",
+   "title": "Build a bit oracle",
+   "solution": "import numpy as np\n\ndef oracle_matrix(f, n, m):\n    N = 2 ** (n + m)\n    U = np.zeros((N, N))\n    for x in range(2 ** n):\n        for y in range(2 ** m):\n            col = (x << m) | y\n            row = (x << m) | (y ^ f(x))\n            U[row, col] = 1\n    return U",
+   "starter": "import numpy as np\n\ndef oracle_matrix(f, n, m):\n    return np.eye(2 ** (n + m))",
+   "tests": "import numpy as np\nfrom qc import CX, CCX, ket, kron, minus\ncheck_close(oracle_matrix(lambda x: x, 1, 1), CX, \"f(x) = x is the CNOT\")\ncheck_close(oracle_matrix(lambda x: int(x == 3), 2, 1), CCX, \"f = AND of two bits is the Toffoli\")\nU = oracle_matrix(lambda x: (3 * x + 1) % 4, 2, 2)\ncheck_close(U.T @ U, np.eye(16), \"any f gives a permutation matrix (unitary)\")\nf = lambda x: int(x in (1, 2))\nU = oracle_matrix(f, 2, 1)\nfor x in range(4):\n    v = kron(ket(format(x, \"02b\")), minus)\n    check_close(U @ v, (-1) ** f(x) * v, f\"phase kickback: U_f |{x:02b}>|-> = (-1)^f(x) |{x:02b}>|->\")"
   }
  ],
  "challenges": [
@@ -340,6 +354,42 @@
    "max": 5,
    "locked": "",
    "solution": "ry(2*acos(1/sqrt(3))) q[0];\nch q[0],q[1];\ncx q[1],q[2];\ncx q[0],q[1];\nx q[0];"
+  },
+  {
+   "id": "08-multi-qubit-gates-circuits-ch1",
+   "n": 2,
+   "target": "qasm:qreg q[2]; cx q[1],q[0];",
+   "gates": "h,cx",
+   "max": 5,
+   "locked": "",
+   "solution": "h q[0];\nh q[1];\ncx q[0],q[1];\nh q[0];\nh q[1];"
+  },
+  {
+   "id": "08-multi-qubit-gates-circuits-ch2",
+   "n": 2,
+   "target": "qasm:qreg q[2]; cz q[0],q[1];",
+   "gates": "h,cx",
+   "max": 3,
+   "locked": "",
+   "solution": "h q[1];\ncx q[0],q[1];\nh q[1];"
+  },
+  {
+   "id": "08-multi-qubit-gates-circuits-ch3",
+   "n": 2,
+   "target": "qasm:qreg q[2]; swap q[0],q[1];",
+   "gates": "cx",
+   "max": 3,
+   "locked": "",
+   "solution": "cx q[0],q[1];\ncx q[1],q[0];\ncx q[0],q[1];"
+  },
+  {
+   "id": "08-multi-qubit-gates-circuits-ch4",
+   "n": 3,
+   "target": "qasm:qreg q[3]; ccx q[0],q[1],q[2];",
+   "gates": "h,t,tdg,cx",
+   "max": 15,
+   "locked": "",
+   "solution": "h q[2];\ncx q[1],q[2];\ntdg q[2];\ncx q[0],q[2];\nt q[2];\ncx q[1],q[2];\ntdg q[2];\ncx q[0],q[2];\nt q[1];\nt q[2];\nh q[2];\ncx q[0],q[1];\nt q[0];\ntdg q[1];\ncx q[0],q[1];"
   }
  ]
 }

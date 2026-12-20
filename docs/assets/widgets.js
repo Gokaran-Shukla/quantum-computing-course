@@ -387,4 +387,55 @@
     b.querySelectorAll("input").forEach((x) => x.addEventListener("input", draw));
     draw();
   };
+
+  /* ------------------------------------------------------------ Pauli propagation through Clifford gates */
+  W.paulitrack = function (el, args) {
+    const Q = window.QSim;
+    const b = head(el, "How Paulis move through gates",
+      "Pick a Pauli on each qubit at the input and a Clifford circuit. The table shows U P U† after every gate. This is how errors spread through circuits (Module 23) and how stabilizer simulators work.");
+    const presets = {
+      "CNOT (0→1)": "cx q[0],q[1];", "CZ": "cz q[0],q[1];", "H on both": "h q[0]; h q[1];", "S then H on q0": "s q[0]; h q[0];",
+      "Bell circuit": "h q[0]; cx q[0],q[1];", "SWAP as 3 CNOTs": "cx q[0],q[1]; cx q[1],q[0]; cx q[0],q[1];", "CNOT chain on 3": "cx q[0],q[1]; cx q[1],q[2];",
+    };
+    b.innerHTML = `<div class="w-row">circuit <select class="pt-c">${Object.keys(presets).map((k) => `<option>${k}</option>`).join("")}</select></div>
+      <div class="w-row pt-in"></div><div class="pt-out"></div>`;
+    const P1 = { I: [[1, 0], [0, 0], [0, 0], [1, 0]], X: [[0, 0], [1, 0], [1, 0], [0, 0]], Y: [[0, 0], [0, -1], [0, 1], [0, 0]], Z: [[1, 0], [0, 0], [0, 0], [-1, 0]] };
+    let inp = ["X", "I", "I"];
+    const strings = (n) => { let out = [""]; for (let k = 0; k < n; k++) out = out.flatMap((s) => ["I", "X", "Y", "Z"].map((c) => s + c)); return out; };
+    function pmat(str) { // full matrix of a Pauli string, as rows of [re,im]
+      let M = [[[1, 0]]];
+      for (const c of str) { const m = P1[c], A = [[m[0], m[1]], [m[2], m[3]]]; M = Q.kron(M, A); }
+      return M;
+    }
+    function matmul(A, B) { const N = A.length; return A.map((r, i) => B[0].map((_, j) => { let s = [0, 0]; for (let k = 0; k < N; k++) s = Q.cadd(s, Q.cmul(A[i][k], B[k][j])); return s; })); }
+    const dag = (A) => A[0].map((_, j) => A.map((r) => Q.conj(r[j])));
+    function identify(M, n) {
+      for (const s of strings(n)) {
+        const P = pmat(s);
+        // M = c P with c in {±1, ±i}: compare via trace(P M)/N
+        let t = [0, 0]; for (let i = 0; i < M.length; i++) for (let k = 0; k < M.length; k++) t = Q.cadd(t, Q.cmul(P[i][k], M[k][i]));
+        t = t.map((x) => x / M.length);
+        if (Math.abs(Math.hypot(...t) - 1) < 1e-6) return (t[0] > 0.5 ? "+" : t[0] < -0.5 ? "−" : t[1] > 0.5 ? "+i" : "−i") + s;
+      }
+      return "not a Pauli";
+    }
+    function draw() {
+      const src = presets[b.querySelector(".pt-c").value];
+      const n = /q\[2\]/.test(src) ? 3 : 2;
+      inp = inp.slice(0, n); while (inp.length < n) inp.push("I");
+      b.querySelector(".pt-in").innerHTML = "input Pauli: " + inp.map((c, q) => `q${q} <select data-q="${q}">${"IXYZ".split("").map((x) => `<option ${x === c ? "selected" : ""}>${x}</option>`).join("")}</select>`).join(" ⊗ ");
+      b.querySelectorAll(".pt-in select").forEach((x) => x.addEventListener("change", () => { inp[+x.dataset.q] = x.value; draw(); }));
+      const circ = Q.parseQASM(`qreg q[${n}];` + src);
+      let rows = `<tr><td>input</td><td><b>${inp.join("")}</b></td></tr>`, M = pmat(inp.join(""));
+      circ.ops.forEach((o, i) => {
+        const U = Q.unitary({ n, ops: [o] });
+        M = matmul(matmul(U, M), dag(U));
+        rows += `<tr><td>after ${o.g} ${o.q.map((x) => "q" + x).join(",")}</td><td><b>${identify(M, n)}</b></td></tr>`;
+      });
+      b.querySelector(".pt-out").innerHTML = `<table class="w-table">${rows}</table><p class="small muted">Read "+XX" as X⊗X. A Clifford circuit always maps a Pauli string to ± a Pauli string, so tracking n letters replaces tracking 2ⁿ amplitudes.</p>`;
+    }
+    b.querySelector(".pt-c").addEventListener("change", draw);
+    if (args && presets[args]) b.querySelector(".pt-c").value = args;
+    draw();
+  };
 })();
