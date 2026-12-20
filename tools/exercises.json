@@ -552,6 +552,20 @@
    "solution": "import numpy as np\n\ndef h2_energies(h11, h22, J11, J22, K12, R):\n    E_hf = 2 * h11 + J11 + 1 / R\n    CI = np.array([[2 * h11 + J11, K12], [K12, 2 * h22 + J22]])\n    E_fci = np.linalg.eigvalsh(CI)[0] + 1 / R\n    return float(E_hf), float(E_fci)",
    "starter": "import numpy as np\n\ndef h2_energies(h11, h22, J11, J22, K12, R):\n    return 0.0, 0.0",
    "tests": "# Szabo and Ostlund, Modern Quantum Chemistry, STO-3G H2 at R = 1.4 bohr\nE_hf, E_fci = h2_energies(-1.2528, -0.4756, 0.6746, 0.6975, 0.1813, 1.4)\ncheck(abs(E_hf - (-1.1167)) < 2e-4, \"Hartree-Fock energy -1.1167 Ha\")\ncheck(abs(E_fci - (-1.1373)) < 2e-4, \"full CI energy -1.1373 Ha\")\ncheck(abs((E_fci - E_hf) * 1000 + 20.6) < 0.5, \"correlation energy about -20.6 mHa, 13 times chemical accuracy\")"
+  },
+  {
+   "id": "31-spin-models-materials-ex1",
+   "title": "Area law versus criticality",
+   "solution": "import numpy as np\n\ndef entanglement_profile(psi, n):\n    out = []\n    for l in range(1, n):\n        s = np.linalg.svd(psi.reshape(2 ** l, 2 ** (n - l)), compute_uv=False)\n        p = s ** 2\n        p = p[p > 1e-14]\n        out.append(float(-np.sum(p * np.log(p))))\n    return np.array(out)",
+   "starter": "import numpy as np\n\ndef entanglement_profile(psi, n):\n    return np.zeros(n - 1)",
+   "tests": "import numpy as np, scipy.sparse as sp, scipy.sparse.linalg as sla\nfrom functools import reduce\ndef op(n, d):\n    I = sp.identity(2, format=\"csr\")\n    return reduce(lambda a, b: sp.kron(a, b, format=\"csr\"), [d.get(i, I) for i in range(n)])\nX = sp.csr_matrix([[0.0, 1.0], [1.0, 0.0]]); Z = sp.csr_matrix([[1.0, 0.0], [0.0, -1.0]])\nn = 12\ndef ground(h):\n    H = -sum(op(n, {i: Z, i + 1: Z}) for i in range(n - 1)) - h * sum(op(n, {i: X}) for i in range(n))\n    return sla.eigsh(H, k=1, which=\"SA\")[1][:, 0]\nS_crit, S_gap = entanglement_profile(ground(1.0), n), entanglement_profile(ground(3.0), n)\nx = np.log(2 * n / np.pi * np.sin(np.pi * np.arange(1, n) / n))\nc = 6 * np.polyfit(x[2:-2], S_crit[2:-2], 1)[0]\ncheck(abs(c - 0.5) < 0.1, f\"critical Ising chain: central charge c = 1/2 (fitted {c:.3f})\")\ncheck(np.ptp(S_gap[1:-1]) < 0.01, \"gapped phase: entropy saturates (area law)\")\ncheck(S_crit.max() > 5 * S_gap.max(), \"the critical state is far more entangled\")\ncheck(np.allclose(S_crit, S_crit[::-1], atol=1e-8), \"S(l) = S(n - l) for a pure state\")"
+  },
+  {
+   "id": "31-spin-models-materials-ex2",
+   "title": "Measure the light-cone velocity",
+   "solution": "import numpy as np\nfrom scipy.linalg import expm\n\ndef magnon_profile(L, site, t):\n    h = 0.5 * (np.diag(np.ones(L - 1), 1) + np.diag(np.ones(L - 1), -1))   # S+S- + S-S+ = hopping 1/2\n    psi = np.zeros(L, complex); psi[site] = 1\n    return np.abs(expm(-1j * h * t) @ psi) ** 2\n\ndef front_position(L, t):\n    p = magnon_profile(L, L // 2, t)\n    far = np.flatnonzero(p > 0.01)\n    return int(np.max(np.abs(far - L // 2)))",
+   "starter": "import numpy as np\n\ndef magnon_profile(L, site, t):\n    return np.zeros(L)\n\ndef front_position(L, t):\n    return 0",
+   "tests": "import numpy as np\ncheck(abs(magnon_profile(20, 10, 3.0).sum() - 1) < 1e-12, \"probability is conserved\")\nfronts = [front_position(201, t) for t in (10, 20, 40)]\nv = (fronts[2] - fronts[0]) / 30\ncheck(0.9 < v < 1.1, f\"front velocity v = J = 1 (measured {v:.2f})\")\ncheck(magnon_profile(201, 100, 40)[100 + 60] < 1e-6, \"essentially nothing outside the light cone\")"
   }
  ],
  "challenges": [

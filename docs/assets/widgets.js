@@ -1442,7 +1442,7 @@
     const b = head(el, "Phase estimation of the H₂ ground-state energy",
       "Phase estimation with t ancilla qubits applied to U = exp(−iHτ), starting from a trial state. The outcome histogram has a peak at each eigenvalue, weighted by the trial state's overlap with that eigenstate. With the Hartree–Fock state (overlap 0.988 with the ground state) almost every run returns the ground energy; a poorer trial state wastes runs on excited states. More ancillas sharpen the peaks.");
     b.innerHTML = `<div class="w-row">ancilla qubits t <select class="qc-t"><option>4</option><option>5</option><option selected>6</option><option>7</option><option>8</option></select>
-      ground-state weight of the trial state |c₀|² <input type="range" class="qc-w" min="0.05" max="1" step="0.005" value="0.9876"> <span class="qc-wv"></span>
+      ground-state weight of the trial state |c₀|² <input type="range" class="qc-w" min="0.05" max="1" step="0.0001" value="0.9876"> <span class="qc-wv"></span>
       <button class="btn small ghost qc-hf">Hartree–Fock</button></div><div class="qc-cv"></div><div class="qc-read w-read"></div>`;
     const g0 = -1.052373245772859, g1 = 0.39793742484318045, g2 = -0.01128010425623538, g3 = 0.18093119978423156, Enuc = 0.7199689944489797;
     const r = Math.hypot(2 * g1, g3), E = [g0 - g2 - r, g0 + g2 - g3, g0 + g2 + g3, g0 - g2 + r];   // ground, block-A pair, excited of block B
@@ -1467,6 +1467,52 @@
       b.querySelector(".qc-read").innerHTML = `Resolution of one outcome: ${((Emax - Emin) / M * 1000).toFixed(1)} mHa (chemical accuracy needs 1.6 mHa: t ≥ ${Math.ceil(Math.log2((Emax - Emin) / 0.0016))}). Most likely outcome: E ≈ <b>${energy(mbest).toFixed(4)}</b> Ha (exact ground energy ${E[0].toFixed(5)}, total with nuclear repulsion ${(E[0] + Enuc).toFixed(5)}). Probability of an outcome within one bin of E₀: <b>${(100 * pnear).toFixed(1)} %</b>, which can never exceed the trial state's ground-state weight.`;
     }
     b.querySelectorAll("select,input").forEach((x) => x.addEventListener("input", draw)); b.querySelector(".qc-hf").onclick = () => { b.querySelector(".qc-w").value = 0.9876; draw(); };
+    document.addEventListener("cu-theme", draw); draw();
+  };
+  W.lightcone = function (el) {
+    const b = head(el, "Spreading of a local excitation in a spin chain",
+      "A chain of 12 spins starts fully polarised with the two middle spins flipped. The heat map shows ⟨S^z_i(t)⟩ (site i across, time t downward), computed by exact Trotterised evolution of all 4096 amplitudes. Compare free magnons (XX), the interacting Heisenberg chain, and the effect of random fields: with strong disorder the excitation stays put (many-body localisation).");
+    b.innerHTML = `<div class="w-row">model <select class="lc-m"><option value="xx">XX chain (Δ = 0, free magnons)</option><option value="xxx" selected>Heisenberg XXX (Δ = 1)</option><option value="xxz">Ising-like XXZ (Δ = 3)</option></select>
+      disorder W <input type="range" class="lc-w" min="0" max="12" step="0.5" value="0"> <span class="lc-wv"></span>
+      <button class="btn small ghost lc-new">new disorder sample</button></div><div class="lc-cv"></div><div class="lc-read w-read"></div>`;
+    const L = 12, N = 1 << L, T = 8, dt = 0.05, cv = canvas(b.querySelector(".lc-cv"), 640, 300), X = cv.ctx;
+    let fields = Array.from({ length: L }, () => Math.random() * 2 - 1);
+    function run() {
+      const Dl = { xx: 0, xxx: 1, xxz: 3 }[b.querySelector(".lc-m").value], W = +b.querySelector(".lc-w").value;
+      b.querySelector(".lc-wv").textContent = W.toFixed(1);
+      let re = new Float64Array(N), im = new Float64Array(N); re[(1 << (L - 1 - (L / 2 - 1))) | (1 << (L - 1 - L / 2))] = 1;   // sites L/2-1 and L/2 flipped down (bit 1 = down)
+      const steps = Math.round(T / dt), rows = [];
+      const bond = (i, tau) => { // exp(-i tau [ (XX+YY)/4 + Δ ZZ/4 ]) on sites i, i+1  (J = 1, S = σ/2)
+        const bi = 1 << (L - 1 - i), bj = 1 << (L - 2 - i), c = Math.cos(tau / 2), sn = Math.sin(tau / 2), pd = Dl * tau / 4;
+        const cs = Math.cos(pd), ss = Math.sin(pd);
+        for (let x = 0; x < N; x++) { const u = x & bi, v = x & bj; if (u && !v) { const y = (x ^ bi) | bj;   // pair |10> (x) and |01> (y)
+            const ar = re[x], ai = im[x], br = re[y], bi2 = im[y];
+            // block: e^{+iΔτ/4} [[c, -i s], [-i s, c]]
+            let nr = c * ar + sn * bi2, ni = c * ai - sn * br, mr = c * br + sn * ai, mi = c * bi2 - sn * ar;
+            re[x] = nr * cs - ni * ss; im[x] = nr * ss + ni * cs; re[y] = mr * cs - mi * ss; im[y] = mr * ss + mi * cs;
+          } else if ((u && v) || (!u && !v)) { const ar = re[x], ai = im[x]; re[x] = ar * cs + ai * ss; im[x] = ai * cs - ar * ss; } } };
+      const field = (tau) => { for (let x = 0; x < N; x++) { let ph = 0; for (let i = 0; i < L; i++) ph += W * fields[i] * ((x >> (L - 1 - i)) & 1 ? -0.5 : 0.5); const c = Math.cos(ph * tau), sn = Math.sin(ph * tau), ar = re[x], ai = im[x]; re[x] = ar * c + ai * sn; im[x] = ai * c - ar * sn; } };
+      const sz = () => { const out = new Array(L).fill(0); for (let x = 0; x < N; x++) { const p = re[x] * re[x] + im[x] * im[x]; if (p < 1e-14) continue; for (let i = 0; i < L; i++) out[i] += p * ((x >> (L - 1 - i)) & 1 ? -0.5 : 0.5); } return out; };
+      rows.push(sz());
+      for (let k = 1; k <= steps; k++) {
+        if (W) field(dt / 2);
+        for (let i = 0; i < L - 1; i += 2) bond(i, dt / 2); for (let i = 1; i < L - 1; i += 2) bond(i, dt); for (let i = 0; i < L - 1; i += 2) bond(i, dt / 2);
+        if (W) field(dt / 2);
+        if (k % 2 === 0) rows.push(sz());
+      }
+      return rows;
+    }
+    function draw() {
+      const rows = run(), W0 = 640, H0 = 300, cw = (W0 - 60) / L, rh = (H0 - 30) / rows.length;
+      X.clearRect(0, 0, W0, H0);
+      rows.forEach((r, t) => r.forEach((v, i) => { const u = (0.5 - v); X.fillStyle = `hsl(${220 - 200 * u}, 75%, ${92 - 55 * u}%)`; X.fillRect(40 + i * cw, 10 + t * rh, cw + 0.5, rh + 0.5); }));
+      X.fillStyle = css("--ink"); X.font = "11px system-ui"; for (let i = 0; i < L; i++) X.fillText(String(i), 40 + i * cw + cw / 2 - 3, H0 - 6);
+      [0, 2, 4, 6, 8].forEach((t) => X.fillText("t=" + t, 2, 14 + (t / T) * (rows.length - 1) * rh));
+      const last = rows[rows.length - 1], mid = L / 2 - 1, stay = (1 - last[mid] - last[mid + 1]) / 2;
+      b.querySelector(".lc-read").innerHTML = `Colour: blue = spin up (⟨S^z⟩ = ½), red = flipped. At t = ${T}, the fraction of the two flips still on the two initial sites is <b>${stay.toFixed(3)}</b> (1 at t = 0). Free magnons (XX) fly apart ballistically with maximum speed v = J: a light cone. For Δ > 1 the two flips form a bound pair that moves far more slowly (a single flip would move freely for any Δ: interactions need two magnons). Strong random fields (W ≫ J) localise everything. Trotter step Δt = ${dt}.`;
+    }
+    ["lc-m", "lc-w"].forEach((c) => b.querySelector("." + c).addEventListener("input", draw));
+    b.querySelector(".lc-new").onclick = () => { fields = Array.from({ length: L }, () => Math.random() * 2 - 1); draw(); };
     document.addEventListener("cu-theme", draw); draw();
   };
 })();
