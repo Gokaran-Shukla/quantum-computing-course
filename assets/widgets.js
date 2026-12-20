@@ -589,4 +589,38 @@
     b.querySelectorAll("input").forEach((x) => x.addEventListener("input", sync));
     b.querySelector(".bb-go").onclick = run; sync(); run();
   };
+
+  /* ------------------------------------------------------------ query algorithms on one oracle call */
+  W.oraclelab = function (el) {
+    const b = head(el, "One query, one answer",
+      "Pick a function on 3 bits. The circuit H⊗³ → phase oracle (−1)^f(x) → H⊗³ (Deutsch–Jozsa and Bernstein–Vazirani), or the Simon circuit with a bit oracle, runs once. The output distribution reveals a global property of f that a classical computer needs many queries to learn.");
+    const n = 3, N = 8, pc = (v) => { let c = 0; while (v) { c += v & 1; v >>= 1; } return c; };
+    const bal = [0, 1, 1, 0, 1, 0, 0, 1].map((x, i) => [1, 0, 0, 1, 1, 0, 1, 0][i]);
+    const F = {
+      "constant 0": { f: () => 0 }, "constant 1": { f: () => 1 },
+      "parity with s = 101": { f: (x) => pc(x & 5) & 1 }, "parity with s = 011": { f: (x) => pc(x & 3) & 1 },
+      "a balanced function (random-looking)": { f: (x) => bal[x] },
+      "Simon, hidden s = 110 (2-to-1)": { f: (x) => Math.min(x, x ^ 6), simon: 6 },
+      "Simon, hidden s = 011 (2-to-1)": { f: (x) => Math.min(x, x ^ 3), simon: 3 },
+    };
+    b.innerHTML = `<div class="w-row">function <select class="ol-f">${Object.keys(F).map((k) => `<option>${k}</option>`).join("")}</select></div><div class="ol-out"></div>`;
+    function draw() {
+      const key = b.querySelector(".ol-f").value, fn = F[key], bits = (v) => v.toString(2).padStart(n, "0");
+      let table = `<table class="w-table"><tr><th>x</th>${Array.from({ length: N }, (_, x) => `<td><code>${bits(x)}</code></td>`).join("")}</tr><tr><th>f(x)</th>${Array.from({ length: N }, (_, x) => `<td>${fn.simon ? bits(fn.f(x)) : fn.f(x)}</td>`).join("")}</tr></table>`;
+      let probs;
+      if (fn.simon) { // P(y) = |sum over x with f(x)=v of (-1)^{x.y}|^2 / N^2 summed over v
+        probs = Array.from({ length: N }, (_, y) => { let tot = 0; const groups = {}; for (let x = 0; x < N; x++) { const v = fn.f(x); groups[v] = (groups[v] || 0) + ((pc(x & y) & 1) ? -1 : 1); } for (const v in groups) tot += groups[v] ** 2; return tot / (N * N); });
+      } else {
+        probs = Array.from({ length: N }, (_, y) => { let a = 0; for (let x = 0; x < N; x++) a += ((fn.f(x) + pc(x & y)) & 1) ? -1 : 1; return (a / N) ** 2; });
+      }
+      let concl;
+      if (fn.simon) concl = `Every outcome y satisfies y·s = 0 (mod 2) for the hidden s = ${bits(fn.simon)}. Each run gives one random linear equation on s; about n of them pin s down (Gaussian elimination). Classically you need about 2^(n/2) queries to find a collision.`;
+      else if (probs[0] > 0.999) concl = "Outcome 000 with certainty: <b>f is constant</b>.";
+      else if (probs[0] < 1e-9 && probs.some((p) => p > 0.999)) concl = `Outcome ${bits(probs.findIndex((p) => p > 0.999))} with certainty: f is the parity s·x with s = that string (Bernstein–Vazirani). Not 000, so f is <b>balanced</b> (Deutsch–Jozsa).`;
+      else if (probs[0] < 1e-9) concl = "Outcome 000 never appears: <b>f is balanced</b>. One quantum query; a deterministic classical algorithm needs up to 2^(n−1) + 1 = 5 queries.";
+      else concl = "";
+      b.querySelector(".ol-out").innerHTML = table + `<div class="cm-sub">Measurement distribution of the first register after the circuit</div>` + bars(probs, Array.from({ length: N }, (_, y) => bits(y)), { max: 1 }) + `<p>${concl}</p>`;
+    }
+    b.querySelector(".ol-f").addEventListener("change", draw); draw();
+  };
 })();

@@ -251,6 +251,27 @@
    "solution": "import math\n\ndef binary_entropy(p):\n    if p <= 0 or p >= 1:\n        return 0.0\n    return -p * math.log2(p) - (1 - p) * math.log2(1 - p)\n\ndef key_rate(Q):\n    return max(0.0, 1 - 2 * binary_entropy(Q))\n\ndef threshold():\n    lo, hi = 0.0, 0.5\n    while hi - lo > 1e-9:\n        mid = (lo + hi) / 2\n        if 1 - 2 * binary_entropy(mid) > 0:\n            lo = mid\n        else:\n            hi = mid\n    return (lo + hi) / 2",
    "starter": "import math\n\ndef binary_entropy(p):\n    return 0.0\n\ndef key_rate(Q):\n    return 1.0\n\ndef threshold():\n    return 0.25",
    "tests": "check(abs(binary_entropy(0.5) - 1) < 1e-12, \"h(1/2) = 1 bit\")\ncheck(binary_entropy(0) == 0 and binary_entropy(1) == 0, \"h(0) = h(1) = 0\")\ncheck(abs(key_rate(0.0) - 1) < 1e-12, \"no errors: every sifted bit is secret\")\ncheck(key_rate(0.25) == 0, \"full intercept-resend (25 %): no key\")\ncheck(abs(threshold() - 0.110028) < 1e-5, \"the threshold is about 11.0 %\")\ncheck(abs(key_rate(0.05) - (1 - 2 * binary_entropy(0.05))) < 1e-12, \"Q = 5 % gives r = 0.427\")"
+  },
+  {
+   "id": "13-oracle-algorithms-ex1",
+   "title": "Deutsch\u2013Jozsa with a state-vector simulator",
+   "solution": "import numpy as np\nfrom qc import H, apply\n\ndef deutsch_jozsa(f, n):\n    N = 2 ** n\n    psi = np.ones(N, dtype=complex) / np.sqrt(N)                   # H^n |0...0>\n    psi = psi * np.array([(-1) ** f(x) for x in range(N)])         # one phase-oracle query\n    for q in range(n):\n        psi = apply(psi, H, q)                                     # H^n again\n    return \"constant\" if abs(psi[0]) ** 2 > 0.5 else \"balanced\"",
+   "starter": "import numpy as np\nfrom qc import H, apply\n\ndef deutsch_jozsa(f, n):\n    return \"constant\"",
+   "tests": "import numpy as np\ncheck(deutsch_jozsa(lambda x: 0, 4) == \"constant\", \"f = 0 is constant\")\ncheck(deutsch_jozsa(lambda x: 1, 5) == \"constant\", \"f = 1 is constant\")\ncheck(deutsch_jozsa(lambda x: x & 1, 4) == \"balanced\", \"the lowest bit is balanced\")\ncheck(deutsch_jozsa(lambda x: bin(x).count(\"1\") % 2, 6) == \"balanced\", \"parity is balanced\")\nrng = np.random.default_rng(0)\nfor _ in range(5):\n    vals = np.array([0] * 16 + [1] * 16); rng.shuffle(vals)\n    check(deutsch_jozsa(lambda x: int(vals[x]), 5) == \"balanced\", \"a random balanced function on 5 bits\")"
+  },
+  {
+   "id": "13-oracle-algorithms-ex4",
+   "title": "Bernstein\u2013Vazirani",
+   "solution": "import numpy as np\nfrom qc import H, apply\n\ndef bernstein_vazirani(f, n):\n    N = 2 ** n\n    psi = np.array([(-1) ** f(x) for x in range(N)], dtype=complex) / np.sqrt(N)\n    for q in range(n):\n        psi = apply(psi, H, q)\n    return int(np.argmax(np.abs(psi)))",
+   "starter": "def bernstein_vazirani(f, n):\n    return 0",
+   "tests": "import numpy as np\nrng = np.random.default_rng(1)\nfor n in (1, 4, 8):\n    s = int(rng.integers(2 ** n))\n    f = lambda x, s=s: bin(x & s).count(\"1\") % 2\n    check(bernstein_vazirani(f, n) == s, f\"n = {n}: recovers the hidden string s = {s:0{n}b}\")\ncheck(bernstein_vazirani(lambda x: 0, 5) == 0, \"s = 0 (the constant function)\")"
+  },
+  {
+   "id": "13-oracle-algorithms-ex5",
+   "title": "Solve the linear system over GF(2)",
+   "solution": "def solve_simon(ys, n):\n    # reduce the rows to echelon form over GF(2), indexed by their leading bit\n    pivots = {}                                    # leading bit position -> row\n    for y in ys:\n        for bit in reversed(range(n)):\n            if not (y >> bit) & 1:\n                continue\n            if bit in pivots:\n                y ^= pivots[bit]\n            else:\n                pivots[bit] = y\n                break\n    # back-substitute: make each pivot row the only row with its leading bit\n    for bit in sorted(pivots):\n        for other in pivots:\n            if other != bit and (pivots[other] >> bit) & 1:\n                pivots[other] ^= pivots[bit]\n    free = [b for b in range(n) if b not in pivots]\n    assert len(free) == 1, \"the y's do not span an (n-1)-dimensional space yet\"\n    s = 1 << free[0]                               # set the free variable to 1\n    for bit, row in pivots.items():\n        if (row >> free[0]) & 1:                   # pivot variable = sum of free variables in its row\n            s |= 1 << bit\n    return s",
+   "starter": "def solve_simon(ys, n):\n    return 1",
+   "tests": "import itertools\ndot = lambda a, b: bin(a & b).count(\"1\") % 2\nfor n, s in [(3, 0b110), (5, 0b10011), (6, 0b000001), (8, 0b10110101)]:\n    ys = [y for y in range(2 ** n) if dot(y, s) == 0]\n    import random; random.seed(n); random.shuffle(ys)\n    check(solve_simon(ys[: 3 * n], n) == s, f\"n = {n}: recovers s = {s:0{n}b} from random orthogonal y's\")\ncheck(solve_simon([0b011, 0b101], 3) == 0b111, \"a minimal spanning set: 011 and 101 are both orthogonal to s = 111\")"
   }
  ],
  "challenges": [
@@ -572,6 +593,26 @@
    "max": 1,
    "locked": "",
    "solution": "ry(pi/4) q[0];",
+   "coupling": ""
+  },
+  {
+   "id": "13-oracle-algorithms-ch1",
+   "n": 4,
+   "target": "state:|1100>-|1101>",
+   "gates": "h,x,cx",
+   "max": 10,
+   "locked": "",
+   "solution": "x q[3];\nh q[0];\nh q[1];\nh q[2];\nh q[3];\ncx q[0],q[3];\ncx q[1],q[3];\nh q[0];\nh q[1];\nh q[2];",
+   "coupling": ""
+  },
+  {
+   "id": "13-oracle-algorithms-ch2",
+   "n": 3,
+   "target": "qasm:qreg q[3]; z q[0]; z q[2];",
+   "gates": "z,cz,cx,h",
+   "max": 2,
+   "locked": "",
+   "solution": "z q[0];\nz q[2];",
    "coupling": ""
   }
  ]
