@@ -104,6 +104,27 @@
    "solution": "import numpy as np\n\nX = np.array([[0, 1], [1, 0]], dtype=complex)\nY = np.array([[0, -1j], [1j, 0]], dtype=complex)\nZ = np.array([[1, 0], [0, -1]], dtype=complex)\n\ndef rotation(n, alpha):\n    n = np.asarray(n, dtype=float)\n    n = n / np.linalg.norm(n)\n    ns = n[0] * X + n[1] * Y + n[2] * Z\n    return np.cos(alpha / 2) * np.eye(2) - 1j * np.sin(alpha / 2) * ns",
    "starter": "import numpy as np\n\ndef rotation(n, alpha):\n    return np.eye(2, dtype=complex)",
    "tests": "import numpy as np\nfrom qc import H, S, X as QX, bloch, equal_up_to_phase, ket\ncheck(equal_up_to_phase(rotation([1, 0, 1], np.pi), H), \"pi about (x+z)/sqrt2 is the Hadamard (up to phase)\")\ncheck(equal_up_to_phase(rotation([0, 0, 1], np.pi / 2), S), \"pi/2 about z is S (up to phase)\")\ncheck(equal_up_to_phase(rotation([2, 0, 0], np.pi), QX), \"the axis is normalised: [2,0,0] works like [1,0,0]\")\ndef rodrigues(v, n, a):\n    n = np.asarray(n) / np.linalg.norm(n)\n    return v * np.cos(a) + np.cross(n, v) * np.sin(a) + n * (n @ v) * (1 - np.cos(a))\npsi = np.array([np.cos(0.4), np.exp(0.9j) * np.sin(0.4)])\nn, a = [0.3, -0.5, 0.8], 1.3\ncheck_close(bloch(rotation(n, a) @ psi), rodrigues(bloch(psi), n, a), \"the Bloch vector rotates by alpha about n (Rodrigues' formula)\")\ncheck_close(rotation([0, 1, 0], 2 * np.pi), -np.eye(2), \"a 2pi rotation is -I: the spinor sign flip\")"
+  },
+  {
+   "id": "05-measurement-ex4",
+   "title": "Measure one qubit of many",
+   "solution": "import numpy as np\n\ndef measure_qubit(psi, q, r):\n    psi = np.asarray(psi, dtype=complex)\n    n = int(np.log2(psi.size))\n    t = psi.reshape([2] * n)\n    p1 = float(np.sum(np.abs(np.take(t, 1, axis=q)) ** 2))\n    out = 1 if r < p1 else 0\n    t = t.copy()\n    idx = [slice(None)] * n\n    idx[q] = 1 - out\n    t[tuple(idx)] = 0\n    t = t / np.sqrt(p1 if out else 1 - p1)\n    return out, t.reshape(-1)",
+   "starter": "import numpy as np\n\ndef measure_qubit(psi, q, r):\n    return 0, psi",
+   "tests": "import numpy as np\nfrom qc import bell, ket, Circuit\no, post = measure_qubit(bell(0), 0, 0.2)\ncheck(o == 1, \"draw 0.2 < P(1) = 0.5 gives outcome 1\")\ncheck_close(post, ket(\"11\"), \"after outcome 1 on a Bell pair, both qubits are |1>\")\no, post = measure_qubit(bell(0), 1, 0.9)\ncheck(o == 0, \"draw 0.9 gives outcome 0\")\ncheck_close(post, ket(\"00\"), \"measuring qubit 1 instead collapses to |00>\")\npsi = Circuit(3).h(0).cx(0, 1).h(2).state()\no, post = measure_qubit(psi, 0, 0.99)\ncheck_close(post, np.kron(ket(\"00\"), ket(\"+\")), \"the unmeasured qubit 2 stays in |+>\")\namps = np.array([0.5, 0.5, 0, 1 / np.sqrt(2)])\no, post = measure_qubit(amps, 0, 0.1)\ncheck(o == 1 and np.allclose(post, ket(\"11\")), \"the quiz example: outcome 1 leaves qubit 1 in |1>\")\no, post = measure_qubit(amps, 0, 0.6)\ncheck(o == 0 and np.allclose(post, np.kron(ket(\"0\"), ket(\"+\"))), \"outcome 0 leaves qubit 1 in |+>\")"
+  },
+  {
+   "id": "05-measurement-ex5",
+   "title": "Estimate an expectation value from shots",
+   "solution": "import math\n\ndef estimate_z(counts, q):\n    N = sum(counts.values())\n    total = sum((1 if bits[q] == \"0\" else -1) * c for bits, c in counts.items())\n    mean = total / N\n    return mean, math.sqrt(max(0.0, 1 - mean * mean) / N)",
+   "starter": "def estimate_z(counts, q):\n    return 0.0, 0.0",
+   "tests": "import numpy as np\nfrom qc import Circuit\nm, e = estimate_z({\"0\": 750, \"1\": 250}, 0)\ncheck_close(m, 0.5, \"750 zeros, 250 ones: <Z> = 0.5\")\ncheck_close(e, np.sqrt(0.75 / 1000), \"standard error sqrt((1 - 0.25) / 1000)\")\nm, e = estimate_z({\"01\": 100, \"11\": 300}, 1)\ncheck_close((m, e), (-1, 0), \"qubit 1 is always 1: <Z_1> = -1 with zero error\")\ncounts = Circuit(2).ry(1.2, 0).run(200000, seed=7)\nm, e = estimate_z(counts, 0)\ncheck(abs(m - np.cos(1.2)) < 4 * e, \"the estimate is within 4 standard errors of cos(1.2) for 200000 shots\")\ncheck(e < 0.003, \"200000 shots give a standard error below 0.003\")"
+  },
+  {
+   "id": "05-measurement-ex6",
+   "title": "The Helstrom bound",
+   "solution": "import numpy as np\n\ndef helstrom(psi0, psi1):\n    ov = abs(np.vdot(psi0, psi1)) ** 2\n    return 0.5 * (1 + np.sqrt(1 - ov))",
+   "starter": "import numpy as np\n\ndef helstrom(psi0, psi1):\n    return 0.5",
+   "tests": "import numpy as np\nfrom qc import ket\ncheck_close(helstrom(ket(\"0\"), ket(\"1\")), 1, \"orthogonal states: success 1\")\ncheck_close(helstrom(ket(\"0\"), ket(\"0\")), 0.5, \"identical states: success 1/2\")\ncheck_close(helstrom(ket(\"0\"), ket(\"+\")), 0.5 * (1 + 1 / np.sqrt(2)), \"|0> versus |+>\")\na, b = np.array([1, 0.3j]) / np.hypot(1, 0.3), np.array([0.4, 1]) / np.hypot(0.4, 1)\nbest = 0\nfor t in np.linspace(0, np.pi, 181):\n    for p in np.linspace(0, 2 * np.pi, 181):\n        m0 = np.array([np.cos(t / 2), np.exp(1j * p) * np.sin(t / 2)])\n        P0a = abs(np.vdot(m0, a)) ** 2; P0b = abs(np.vdot(m0, b)) ** 2\n        best = max(best, 0.5 * P0a + 0.5 * (1 - P0b))\ncheck(abs(best - helstrom(a, b)) < 2e-3, \"a brute-force search over measurement bases reaches the bound (and no further)\")"
   }
  ],
  "challenges": [
@@ -196,6 +217,33 @@
    "max": 3,
    "locked": "",
    "solution": "h q[0];\ntdg q[0];\ntdg q[0];"
+  },
+  {
+   "id": "05-measurement-ch1",
+   "n": 1,
+   "target": "qasm:qreg q[1]; sdg q[0]; h q[0];",
+   "gates": "h,s,sdg,z",
+   "max": 2,
+   "locked": "",
+   "solution": "sdg q[0];\nh q[0];"
+  },
+  {
+   "id": "05-measurement-ch2",
+   "n": 2,
+   "target": "qasm:qreg q[2]; cx q[0],q[1]; h q[0];",
+   "gates": "h,cx,x,z",
+   "max": 2,
+   "locked": "",
+   "solution": "cx q[0],q[1];\nh q[0];"
+  },
+  {
+   "id": "05-measurement-ch3",
+   "n": 3,
+   "target": "qasm:qreg q[3]; cx q[0],q[2]; cx q[1],q[2];",
+   "gates": "cx,h,x",
+   "max": 2,
+   "locked": "",
+   "solution": "cx q[0],q[2];\ncx q[1],q[2];"
   }
  ]
 }

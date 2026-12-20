@@ -244,4 +244,64 @@
     b.querySelector(".tn-n").addEventListener("change", (e) => { n = +e.target.value; draw(); });
     draw();
   };
+
+  /* ------------------------------------------------------------ measuring a qubit along any axis */
+  W.measurebasis = function (el) {
+    const b = head(el, "Measuring along any axis",
+      "The state is the red arrow, the measurement axis the green line. The outcome '+' (towards the green end) has probability (1 + r·m)/2 = cos²(angle/2). Measure many copies and compare.");
+    b.innerHTML = `<div class="w-grid2"><div class="mb-cv" style="max-width:320px"><canvas width="300" height="300" style="width:100%;aspect-ratio:1"></canvas></div><div>
+      <div class="w-row">state θ <input type="range" class="mb-st" min="0" max="3.1416" step="0.01" value="0.9"> φ <input type="range" class="mb-sp" min="0" max="6.2832" step="0.01" value="0.4"></div>
+      <div class="w-row">axis θ<sub>m</sub> <input type="range" class="mb-mt" min="0" max="3.1416" step="0.01" value="1.5708"> φ<sub>m</sub> <input type="range" class="mb-mp" min="0" max="6.2832" step="0.01" value="0"></div>
+      <div class="w-row">${[["Z", 0, 0], ["X", 1.5708, 0], ["Y", 1.5708, 1.5708]].map(([n, t, p]) => `<button class="btn small ghost mb-ax" data-t="${t}" data-p="${p}">measure ${n}</button>`).join("")}</div>
+      <div class="mb-read w-read"></div>
+      <div class="w-row"><button class="btn small mb-go">Measure 200 copies</button><button class="btn small ghost mb-clr">Clear</button></div>
+      <div class="mb-out"></div></div></div>`;
+    const V = window.QBloch.view(b.querySelector("canvas"));
+    const g = (c) => +b.querySelector(c).value;
+    const vec = (t, p) => [Math.sin(t) * Math.cos(p), Math.sin(t) * Math.sin(p), Math.cos(t)];
+    let n = [0, 0];
+    function draw() {
+      const r = vec(g(".mb-st"), g(".mb-sp")), m = vec(g(".mb-mt"), g(".mb-mp"));
+      const pp = (1 + r[0] * m[0] + r[1] * m[1] + r[2] * m[2]) / 2;
+      V.set([{ v: r, color: "#e2552e" }, { v: m, color: "#2aa36b" }, { v: m.map((x) => -x), color: "#8fcfae" }]);
+      b.querySelector(".mb-read").innerHTML = `P(+) = <b>${pp.toFixed(3)}</b>, P(−) = <b>${(1 - pp).toFixed(3)}</b> · expectation of the observable m·σ: <b>${(2 * pp - 1).toFixed(3)}</b>`;
+      const N = n[0] + n[1];
+      b.querySelector(".mb-out").innerHTML = N ? bars([n[0] / N, n[1] / N], ["+", "−"], { max: 1, ref: [pp, 1 - pp] }) + `<div class="small muted">${N} copies measured; the average of ±1 outcomes is ${((n[0] - n[1]) / N).toFixed(3)} ± ${(2 * Math.sqrt(pp * (1 - pp) / N)).toFixed(3)}</div>` : "";
+      return pp;
+    }
+    b.querySelectorAll("input").forEach((x) => x.addEventListener("input", () => { n = [0, 0]; draw(); }));
+    b.querySelectorAll(".mb-ax").forEach((x) => x.addEventListener("click", () => { b.querySelector(".mb-mt").value = x.dataset.t; b.querySelector(".mb-mp").value = x.dataset.p; n = [0, 0]; draw(); }));
+    b.querySelector(".mb-go").onclick = () => { const p = draw(); for (let k = 0; k < 200; k++) n[Math.random() < p ? 0 : 1]++; draw(); };
+    b.querySelector(".mb-clr").onclick = () => { n = [0, 0]; draw(); };
+    draw();
+  };
+
+  /* ------------------------------------------------------------ distinguishing two non-orthogonal states */
+  W.helstrom = function (el) {
+    const b = head(el, "How well can two states be told apart?",
+      "Someone hands you |ψ₀⟩ or |ψ₁⟩ with equal probability; their Bloch vectors are 2α apart. Compare the naive measurement (in ψ₀'s basis) with the optimal Helstrom measurement and with unambiguous discrimination, which never errs but sometimes answers 'don't know'.");
+    b.innerHTML = `<div class="w-row">half-angle α between the states <input type="range" class="hs-a" min="0" max="1.5708" step="0.01" value="0.5236"> <span class="hs-av w-big"></span></div><div class="hs-out"></div><div class="hs-cv"></div>`;
+    const cv = canvas(b.querySelector(".hs-cv"), 520, 220), ctx = cv.ctx;
+    function draw() {
+      const a = +b.querySelector(".hs-a").value, ov = Math.cos(a); // |<psi0|psi1>| = cos(alpha) for Bloch angle 2 alpha
+      const helst = 0.5 * (1 + Math.sqrt(1 - ov * ov)), naive = 0.5 * (1 + (1 - ov * ov)), unamb = 1 - ov;
+      b.querySelector(".hs-av").textContent = (a / PI).toFixed(3) + "π";
+      b.querySelector(".hs-out").innerHTML = `<table class="w-table"><tr><th>strategy</th><th>success</th><th>error</th><th>no answer</th></tr>
+        <tr><td>random guess</td><td>0.500</td><td>0.500</td><td>0</td></tr>
+        <tr><td>measure in the basis {ψ₀, ψ₀⊥}: answer ψ₀ on the first outcome</td><td>${naive.toFixed(3)}</td><td>${(1 - naive).toFixed(3)}</td><td>0</td></tr>
+        <tr><td><b>Helstrom</b> (basis symmetric about both states)</td><td><b>${helst.toFixed(3)}</b></td><td>${(1 - helst).toFixed(3)}</td><td>0</td></tr>
+        <tr><td>unambiguous (a POVM)</td><td>${unamb.toFixed(3)}</td><td>0</td><td>${(1 - unamb).toFixed(3)}</td></tr></table>
+        <p class="small">|⟨ψ₀|ψ₁⟩| = ${ov.toFixed(3)}. Helstrom bound: P = ½(1 + √(1 − |⟨ψ₀|ψ₁⟩|²)). Identical states (α = 0) can't be told apart at all; orthogonal states (α = π/2) are told apart perfectly.</p>`;
+      const c = ctx; c.clearRect(0, 0, 520, 220); c.font = "12px system-ui";
+      const plot = (f, col, lab, k) => { c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); for (let i = 0; i <= 100; i++) { const x = (i / 100) * PI / 2, y = f(Math.cos(x)); const px = 40 + i * 4.6, py = 200 - (y - 0.0) * 180; i ? c.lineTo(px, py) : c.moveTo(px, py); } c.stroke(); c.fillStyle = col; c.fillText(lab, 360, 30 + 16 * k); };
+      c.strokeStyle = css("--line"); c.strokeRect(40, 20, 460, 180);
+      plot((o) => 0.5 * (1 + Math.sqrt(1 - o * o)), "#e2552e", "Helstrom (optimal)", 0);
+      plot((o) => 0.5 * (1 + 1 - o * o), "#2f7de1", "naive basis", 1);
+      plot((o) => 1 - o, "#2aa36b", "unambiguous: success", 2);
+      const x = 40 + (a / (PI / 2)) * 460; c.strokeStyle = css("--muted"); c.setLineDash([3, 3]); c.beginPath(); c.moveTo(x, 20); c.lineTo(x, 200); c.stroke(); c.setLineDash([]);
+      c.fillStyle = css("--muted"); c.fillText("α →", 480, 215); c.fillText("1", 26, 24); c.fillText("0", 26, 204);
+    }
+    b.querySelector(".hs-a").addEventListener("input", draw); document.addEventListener("cu-theme", draw); window.addEventListener("resize", () => { cv.fit(); draw(); });
+    draw();
+  };
 })();

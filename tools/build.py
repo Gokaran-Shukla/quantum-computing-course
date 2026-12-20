@@ -278,7 +278,7 @@ class Renderer:
             a = kv_args(arg)
             qasm = "\n".join(inner).strip()
             if "qreg" not in qasm and "qubit" not in qasm:
-                qasm = f"qreg q[{a.get('n', 2)}];\n" + qasm
+                qasm = f"qreg q[{a.get('n', 2)}];\n" + ("" if "measure" not in qasm or "creg" in qasm else f"creg c[{a.get('n', 2)}];\n") + qasm
             attrs = "".join(f' data-{k}="{esc(v)}"' for k, v in a.items())
             title = a.get("title", "").replace("_", " ")
             return (f'<div class="composer"{attrs}>' + (f'<div class="cm-title">{esc(title)}</div>' if title else "") +
