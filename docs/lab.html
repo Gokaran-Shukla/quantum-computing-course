@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantum Lab · Quantum Computing Mastery</title>
+<meta name="description" content="Learn quantum computing from the first qubit to the research frontier: the mathematics, the circuit model, every major algorithm, noise and error correction, variational and quantum-simulation methods for chemistry and materials, hardware and complexity, with a circuit composer, Bloch spheres and Python running in your browser">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%236d4fc2'/><text x='50' y='68' text-anchor='middle' fill='white' font-family='serif' font-weight='bold' font-size='54'>ψ</text></svg>">
+<script>try{var t=localStorage.getItem('qc-theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.dataset.theme='dark';}catch(e){}</script>
+<link rel="stylesheet" href="assets/katex/katex.min.css?v=1973ae8294">
+<link rel="stylesheet" href="assets/style.css?v=1973ae8294">
+<link rel="stylesheet" href="assets/pygments.css?v=1973ae8294">
+
+</head>
+<body data-page="lab" data-root="">
+<div class="progress-bar" id="readbar"></div>
+<header class="topbar">
+  <button class="icon-btn" id="menu-btn" aria-label="Open navigation">☰</button>
+  <a class="brand" href="index.html"><span class="logo">ψ</span> <span>Quantum Computing Mastery</span></a>
+  <div class="search-wrap">
+    <input id="search" type="search" placeholder="Search the course…  ( / )" autocomplete="off" aria-label="Search">
+    <div id="search-results" class="search-results" hidden></div>
+  </div>
+  <nav class="top-links">
+    <a href="lab.html">Quantum Lab</a>
+    <a href="arena.html">Practice Arena</a>
+    <a href="progress.html">Progress</a>
+  </nav>
+  <button class="icon-btn" id="theme-btn" aria-label="Toggle dark mode">◐</button>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar"><div class="side-head">Course modules</div><ol class="modlist"><li class="side-part">Part I · Foundations</li><li class=""><a href="modules/01-why-quantum-computing.html" data-mod="01-why-quantum-computing"><span class="mnum">1</span><span class="mtitle">Why Quantum Computing? A First Look</span><span class="mprog" data-mod="01-why-quantum-computing"></span></a></li></ol><div class="side-foot"><a href="index.html#plan">Study plan</a> · <a href="cheatsheet.html">Cheat sheet</a> · <a href="lab.html">Lab</a></div></aside>
+  <main class="content" id="main">
+<h1>Quantum Lab</h1>
+<p class="lede">Build any circuit on up to 8 qubits and watch its state vector, probabilities, Bloch spheres and unitary update
+as you edit. Load an example, add noise, sample measurement shots, and copy the circuit as OpenQASM, course-library Python or Qiskit.
+Below it: a Python lab with NumPy and the course library <code>qc</code>, and the single-qubit Bloch-sphere lab.</p>
+<div class="composer" data-presets="1" data-noise="1" data-maxq="8"><textarea class="qasm" hidden>qreg q[3];
+h q[0];
+cx q[0],q[1];
+cx q[1],q[2];</textarea></div>
+<h2>Python lab</h2>
+<p>Write any Python: NumPy and the course library <code>qc</code> (<a href="assets/qc.py">source</a>) are available, as are SciPy and
+Matplotlib (loaded on first use). Your code is saved in this browser. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> runs it.</p>
+<div class="code runnable" data-lang="python" data-mode=""><div class="code-head"><span class="code-label">Python</span><span class="code-actions"></span></div><pre><code><span class="ln"><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+</span><span class="ln"><span class="kn">from</span><span class="w"> </span><span class="nn">qc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Circuit</span><span class="p">,</span> <span class="n">show</span><span class="p">,</span> <span class="n">histogram</span><span class="p">,</span> <span class="n">bloch</span><span class="p">,</span> <span class="n">expect</span>
+</span><span class="ln">
+</span><span class="ln"><span class="c1"># A 3-qubit GHZ state: (|000&gt; + |111&gt;)/sqrt(2)</span>
+</span><span class="ln"><span class="n">c</span> <span class="o">=</span> <span class="n">Circuit</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span><span class="o">.</span><span class="n">h</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">cx</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">cx</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+</span><span class="ln"><span class="nb">print</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">draw</span><span class="p">())</span>
+</span><span class="ln"><span class="n">psi</span> <span class="o">=</span> <span class="n">c</span><span class="o">.</span><span class="n">state</span><span class="p">()</span>
+</span><span class="ln"><span class="nb">print</span><span class="p">(</span><span class="s2">"state:"</span><span class="p">,</span> <span class="n">show</span><span class="p">(</span><span class="n">psi</span><span class="p">))</span>
+</span><span class="ln"><span class="nb">print</span><span class="p">(</span><span class="s2">"&lt;ZZI&gt; ="</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">expect</span><span class="p">(</span><span class="n">psi</span><span class="p">,</span> <span class="s2">"ZZI"</span><span class="p">),</span> <span class="mi">6</span><span class="p">),</span> <span class="s2">"  &lt;XXX&gt; ="</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">expect</span><span class="p">(</span><span class="n">psi</span><span class="p">,</span> <span class="s2">"XXX"</span><span class="p">),</span> <span class="mi">6</span><span class="p">))</span>
+</span><span class="ln"><span class="nb">print</span><span class="p">(</span><span class="s2">"Bloch vector of qubit 0:"</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">bloch</span><span class="p">(</span><span class="n">psi</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mi">6</span><span class="p">),</span> <span class="s2">"(length 0: maximally entangled)"</span><span class="p">)</span>
+</span><span class="ln"><span class="nb">print</span><span class="p">(</span><span class="n">histogram</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">)))</span>
+</span></code></pre><textarea class="raw" hidden>import numpy as np
+from qc import Circuit, show, histogram, bloch, expect
+
+# A 3-qubit GHZ state: (|000&gt; + |111&gt;)/sqrt(2)
+c = Circuit(3).h(0).cx(0, 1).cx(1, 2)
+print(c.draw())
+psi = c.state()
+print(&quot;state:&quot;, show(psi))
+print(&quot;&lt;ZZI&gt; =&quot;, round(expect(psi, &quot;ZZI&quot;), 6), &quot;  &lt;XXX&gt; =&quot;, round(expect(psi, &quot;XXX&quot;), 6))
+print(&quot;Bloch vector of qubit 0:&quot;, np.round(bloch(psi, 0), 6), &quot;(length 0: maximally entangled)&quot;)
+print(histogram(c.run(1000, seed=1)))</textarea></div>
+<h2>Bloch-sphere lab</h2>
+<div class="bloch-lab"></div>
+</main>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script src="assets/search-index.js?v=1973ae8294" defer></script>
+<script src="assets/qsim.js?v=1973ae8294" defer></script>
+<script src="assets/bloch.js?v=1973ae8294" defer></script>
+<script src="assets/composer.js?v=1973ae8294" defer></script>
+<script src="assets/widgets.js?v=1973ae8294" defer></script>
+<script src="assets/app.js?v=1973ae8294" defer></script>
+</body>
+</html>

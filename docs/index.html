@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home · Quantum Computing Mastery</title>
+<meta name="description" content="Learn quantum computing from the first qubit to the research frontier: the mathematics, the circuit model, every major algorithm, noise and error correction, variational and quantum-simulation methods for chemistry and materials, hardware and complexity, with a circuit composer, Bloch spheres and Python running in your browser">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%236d4fc2'/><text x='50' y='68' text-anchor='middle' fill='white' font-family='serif' font-weight='bold' font-size='54'>ψ</text></svg>">
+<script>try{var t=localStorage.getItem('qc-theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.dataset.theme='dark';}catch(e){}</script>
+<link rel="stylesheet" href="assets/katex/katex.min.css?v=1973ae8294">
+<link rel="stylesheet" href="assets/style.css?v=1973ae8294">
+<link rel="stylesheet" href="assets/pygments.css?v=1973ae8294">
+
+</head>
+<body data-page="home" data-root="">
+<div class="progress-bar" id="readbar"></div>
+<header class="topbar">
+  <button class="icon-btn" id="menu-btn" aria-label="Open navigation">☰</button>
+  <a class="brand" href="index.html"><span class="logo">ψ</span> <span>Quantum Computing Mastery</span></a>
+  <div class="search-wrap">
+    <input id="search" type="search" placeholder="Search the course…  ( / )" autocomplete="off" aria-label="Search">
+    <div id="search-results" class="search-results" hidden></div>
+  </div>
+  <nav class="top-links">
+    <a href="lab.html">Quantum Lab</a>
+    <a href="arena.html">Practice Arena</a>
+    <a href="progress.html">Progress</a>
+  </nav>
+  <button class="icon-btn" id="theme-btn" aria-label="Toggle dark mode">◐</button>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar"><div class="side-head">Course modules</div><ol class="modlist"><li class="side-part">Part I · Foundations</li><li class=""><a href="modules/01-why-quantum-computing.html" data-mod="01-why-quantum-computing"><span class="mnum">1</span><span class="mtitle">Why Quantum Computing? A First Look</span><span class="mprog" data-mod="01-why-quantum-computing"></span></a></li></ol><div class="side-foot"><a href="index.html#plan">Study plan</a> · <a href="cheatsheet.html">Cheat sheet</a> · <a href="lab.html">Lab</a></div></aside>
+  <main class="content" id="main">
+<section class="hero">
+  <h1>Quantum Computing Mastery</h1>
+  <p class="lede">Learn quantum computing from the first qubit to the research frontier: the mathematics, the circuit model, every major algorithm, noise and error correction, variational and quantum-simulation methods for chemistry and materials, hardware and complexity, with a circuit composer, Bloch spheres and Python running in your browser. 1 modules, 10 quizzes, 4 auto-graded Python exercises,
+  2 auto-graded circuit challenges, 3 interactive simulations, and a research-grade project with a line-by-line
+  solution after every module.</p>
+  <div class="hero-cta">
+    <a class="btn big" id="continue-btn" href="modules/01-why-quantum-computing.html">Start the course →</a>
+    <a class="btn ghost big" href="lab.html">Open the Quantum Lab</a>
+  </div>
+  <div class="hero-stats" id="hero-stats"></div>
+</section>
+<div class="composer" data-panels="state,probs,bloch" data-panel="probs"><textarea class="qasm" hidden>qreg q[2];
+h q[0];
+cx q[0],q[1];</textarea></div>
+<section class="features">
+  <div><b>⚛ Build circuits, see the state</b><span>A drag-and-drop composer shows amplitudes, phases, probabilities, Bloch spheres and the unitary after every gate.</span></div>
+  <div><b>🐍 Python in the page</b><span>Every code example and exercise runs in your browser with NumPy and a transparent course library you can read line by line.</span></div>
+  <div><b>✅ Quizzes, exercises, challenges</b><span>Single- and multiple-answer quizzes, auto-graded Python exercises and circuit puzzles, each with a full explanation.</span></div>
+  <div><b>🔬 Research-level projects</b><span>After every module: a guided project brief, then a complete solution explained line by line, plus the open problems.</span></div>
+</section>
+<h2 class="section-title">The modules</h2>
+<div class="cards"><h3 class="part-title">Part I · Foundations</h3><a class="card" href="modules/01-why-quantum-computing.html" data-mod="01-why-quantum-computing"><div class="card-top"><span class="cnum">01</span><span class="pill focus">★★★ Core</span></div><h3>Why Quantum Computing? A First Look</h3><p>What a quantum computer is and what it is not. Amplitudes instead of probabilities, and interference as the real source of quantum speed-ups; a single-photon interferometer you can play with; which problems quantum computers are expected to speed up (and by how much), which they are not, and where the hardware stands; a tour of the course&#x27;s tools; and the Python and NumPy you need for the rest of the course.</p><div class="card-foot"><span>10 quizzes · 4 exercises · 2 circuit challenges · 6 h</span><span class="ring" data-mod="01-why-quantum-computing"></span></div></a></div>
+<section id="plan" class="plan"><h2>How this course is organised</h2>
+<p><strong>34 modules in seven parts</strong> take you from complex numbers to the research frontier. Every module has the same shape:</p>
+<ol>
+<li><strong>Lessons</strong> with the mathematics written out in full, interactive circuits you can edit, and Python you can run in the page.</li>
+<li><strong>Quizzes</strong> after each idea: single-answer and multiple-answer questions, each with an explanation of every option.</li>
+<li><strong>Auto-graded exercises</strong> in Python (NumPy and the course library <code>qc</code>) and <strong>circuit challenges</strong> you solve in the composer.</li>
+<li><strong>Challenge questions</strong> that need a derivation or a proof, with full answers.</li>
+<li><strong>A project</strong>: a brief that tells you what to build and how to plan it, milestones, then a complete solution explained line by line.</li>
+<li><strong>The research frontier</strong>: open problems, who works on them, and where to read next.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Modules</th>
+<th>What you will be able to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>I · Foundations</td>
+<td>01–09</td>
+<td>Compute with qubits by hand and in code: states, measurement, gates, entanglement, circuits and compilation</td>
+</tr>
+<tr>
+<td>II · Quantum information</td>
+<td>10–12</td>
+<td>Prove no-cloning, teleport a qubit, win the CHSH game at 85 %, and attack and defend BB84</td>
+</tr>
+<tr>
+<td>III · Algorithms</td>
+<td>13–20</td>
+<td>Derive and implement Deutsch–Jozsa, Simon, the QFT, phase estimation, Shor, Grover, quantum walks, Hamiltonian simulation, QSVT and HHL</td>
+</tr>
+<tr>
+<td>IV · Noise and error correction</td>
+<td>21–25</td>
+<td>Model real noise with density matrices and channels, build stabilizer and surface codes, decode them, and mitigate errors</td>
+</tr>
+<tr>
+<td>V · Near-term algorithms</td>
+<td>26–28</td>
+<td>Run VQE, QAOA and quantum machine learning, and judge honestly when they help</td>
+</tr>
+<tr>
+<td>VI · Chemistry and materials</td>
+<td>29–31</td>
+<td>Map fermions to qubits, compute molecular energies, and simulate spin and Hubbard models</td>
+</tr>
+<tr>
+<td>VII · Hardware, complexity, practice</td>
+<td>32–34</td>
+<td>Understand how qubits are built, what quantum computers can and cannot do efficiently, and ship an end-to-end project on Qiskit, Cirq or PennyLane</td>
+</tr>
+</tbody>
+</table>
+<h2>Study plans</h2>
+<table>
+<thead>
+<tr>
+<th>Plan</th>
+<th>Pace</th>
+<th>Route</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Full course</strong></td>
+<td>8–10 h a week, about 9 months</td>
+<td>Every module in order, every exercise and project</td>
+</tr>
+<tr>
+<td><strong>Algorithms track</strong></td>
+<td>6 h a week, 4 months</td>
+<td>01–09, 10, 13–17, 19, 21, 23, 33</td>
+</tr>
+<tr>
+<td><strong>Quantum simulation for chemistry and materials</strong></td>
+<td>6 h a week, 4 months</td>
+<td>01–08, 14–15, 19, 21–22, 26, 29–31, 25, 34</td>
+</tr>
+<tr>
+<td><strong>Quantum information and cryptography</strong></td>
+<td>5 h a week, 3 months</td>
+<td>01–08, 10–12, 21–24, 33</td>
+</tr>
+<tr>
+<td><strong>Exam revision</strong></td>
+<td>2 weeks</td>
+<td>The quizzes in the Practice Arena (review deck), the cheat sheet, and the challenge questions</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Prerequisites.</strong> High-school algebra and trigonometry, and some programming in any language. Module 02 teaches the linear
+algebra you need from the beginning, and Module 01 teaches enough Python and NumPy for the exercises. No physics is assumed.</p>
+<p><strong>How to study.</strong> Read a section, predict what a circuit will do before you move the slider, then check. Answer the quiz before
+reading on. Do the exercises without looking at the solution; when you do look, read the line-by-line explanation even if you
+solved it. Plan each project on paper first: the brief's questions are there to make you design before you code.</p>
+<p><strong>Conventions.</strong> Qubit 0 is the leftmost qubit of a ket, <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo fence="true">∣</mo><msub><mi>q</mi><mn>0</mn></msub><msub><mi>q</mi><mn>1</mn></msub><mo>⋯</mo><msub><mi>q</mi><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow></msub><mo fence="true">⟩</mo></mrow><annotation encoding="application/x-tex">\ket{q_0 q_1 \cdots q_{n-1}}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="minner"><span class="mopen delimcenter" style="top:0em;">∣</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">q</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">q</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="minner">⋯</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">q</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">n</span><span class="mbin mtight">−</span><span class="mord mtight">1</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2083em;"><span></span></span></span></span></span></span><span class="mclose delimcenter" style="top:0em;">⟩</span></span></span></span></span>, as in Nielsen and Chuang. Qiskit
+uses the opposite order; Module 34 shows how to convert. Angles are in radians. <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>log</mi><mo>⁡</mo></mrow><annotation encoding="application/x-tex">\log</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mop">lo<span style="margin-right:0.0139em;">g</span></span></span></span></span> means <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mrow><mi>log</mi><mo>⁡</mo></mrow><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">\log_2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.9386em;vertical-align:-0.2441em;"></span><span class="mop"><span class="mop">lo<span style="margin-right:0.0139em;">g</span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.207em;"><span style="top:-2.4559em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2441em;"><span></span></span></span></span></span></span></span></span></span> unless stated otherwise.</p></section>
+</main>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script src="assets/search-index.js?v=1973ae8294" defer></script>
+<script src="assets/qsim.js?v=1973ae8294" defer></script>
+<script src="assets/bloch.js?v=1973ae8294" defer></script>
+<script src="assets/composer.js?v=1973ae8294" defer></script>
+<script src="assets/widgets.js?v=1973ae8294" defer></script>
+<script src="assets/app.js?v=1973ae8294" defer></script>
+</body>
+</html>
