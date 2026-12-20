@@ -405,6 +405,27 @@
    "solution": "import numpy as np\n\ndef ptrace(rho, keep, n):\n    t = np.asarray(rho).reshape([2] * (2 * n))      # indices: row q0..q(n-1), then column q0..q(n-1)\n    drop = [q for q in range(n) if q not in keep]\n    for k, q in enumerate(sorted(drop, reverse=True)):\n        m = n - k                                    # current number of qubits in t\n        t = np.trace(t, axis1=q, axis2=q + m)        # contract row index q with column index q\n    d = 2 ** len(keep)\n    return t.reshape(d, d)",
    "starter": "import numpy as np\n\ndef ptrace(rho, keep, n):\n    return rho",
    "tests": "import numpy as np\nfrom qc import partial_trace, ket\nbell = (ket(\"00\") + ket(\"11\")) / np.sqrt(2)\ncheck_close(ptrace(np.outer(bell, bell.conj()), [0], 2), np.eye(2) / 2, \"Bell state: maximally mixed half\")\nrng = np.random.default_rng(2)\npsi = rng.normal(size=16) + 1j * rng.normal(size=16); psi /= np.linalg.norm(psi)\nrho = np.outer(psi, psi.conj())\nfor keep in ([0], [1, 3], [0, 2, 3], [2]):\n    check_close(ptrace(rho, keep, 4), partial_trace(rho, keep), f\"keep {keep} agrees with qc.partial_trace\")\ncheck(np.isclose(np.trace(ptrace(rho, [1, 2], 4)), 1), \"trace 1\")"
+  },
+  {
+   "id": "22-quantum-channels-noise-ex1",
+   "title": "Validate a channel",
+   "solution": "import numpy as np\n\ndef is_cptp(kraus, tol=1e-9):\n    d = kraus[0].shape[1]\n    S = sum(K.conj().T @ K for K in kraus)\n    return np.allclose(S, np.eye(d), atol=tol)\n\ndef choi(kraus):\n    d = kraus[0].shape[1]\n    J = np.zeros((d * kraus[0].shape[0], d * d), dtype=complex)\n    for i in range(d):\n        for j in range(d):\n            Eij = np.zeros((d, d)); Eij[i, j] = 1\n            out = sum(K @ Eij @ K.conj().T for K in kraus)\n            J += np.kron(out, Eij)\n    return J",
+   "starter": "import numpy as np\n\ndef is_cptp(kraus, tol=1e-9):\n    return True\n\ndef choi(kraus):\n    return np.eye(4)",
+   "tests": "import numpy as np\nfrom qc import channels\nfor name, ks in [(\"depolarizing\", channels.depolarizing(0.3)), (\"amplitude damping\", channels.amplitude_damping(0.4)), (\"phase damping\", channels.phase_damping(0.2))]:\n    check(is_cptp(ks), f\"{name} is trace preserving\")\n    J = choi(ks)\n    check(np.linalg.eigvalsh(J).min() > -1e-12, f\"{name}: Choi matrix is positive (completely positive)\")\n    check(np.isclose(np.trace(J), 2), f\"{name}: Tr J = d\")\ncheck(not is_cptp([np.eye(2), np.eye(2)]), \"two identity Kraus operators double the trace\")\n# the transpose map: J = sum_ij |j><i| (x) |i><j| = SWAP, which has eigenvalue -1\nJ_T = sum(np.kron(np.outer(np.eye(2)[j], np.eye(2)[i]), np.outer(np.eye(2)[i], np.eye(2)[j])) for i in range(2) for j in range(2))\ncheck(np.linalg.eigvalsh(J_T).min() < -0.5, \"the transpose map is not completely positive\")"
+  },
+  {
+   "id": "22-quantum-channels-noise-ex2",
+   "title": "The Bloch-ball affine map of a channel",
+   "solution": "import numpy as np\nX = np.array([[0, 1], [1, 0]], dtype=complex); Y = np.array([[0, -1j], [1j, 0]]); Z = np.diag([1.0, -1]).astype(complex)\nPAULIS = (X, Y, Z)\n\ndef bloch_affine(kraus):\n    def channel(rho):\n        return sum(K @ rho @ K.conj().T for K in kraus)\n    def bloch(rho):\n        return np.real([np.trace(rho @ P) for P in PAULIS])\n    c = bloch(channel(np.eye(2) / 2))\n    M = np.column_stack([bloch(channel((np.eye(2) + P) / 2)) - c for P in PAULIS])\n    return M, c",
+   "starter": "import numpy as np\n\ndef bloch_affine(kraus):\n    return np.eye(3), np.zeros(3)",
+   "tests": "import numpy as np\nfrom qc import channels\nM, c = bloch_affine(channels.amplitude_damping(0.36))\ncheck_close(M, np.diag([0.8, 0.8, 0.64]), \"amplitude damping: x, y by sqrt(1 - g), z by 1 - g\")\ncheck_close(c, [0, 0, 0.36], \"and shifts towards |0>\")\nM, c = bloch_affine(channels.depolarizing(0.3))\ncheck_close(M, 0.7 * np.eye(3), \"depolarizing shrinks uniformly\")\ncheck_close(c, np.zeros(3), \"depolarizing is unital\")\nM, c = bloch_affine(channels.bit_flip(0.1))\ncheck_close(M, np.diag([1, 0.8, 0.8]), \"bit flip keeps x\")"
+  },
+  {
+   "id": "22-quantum-channels-noise-ex3",
+   "title": "Coherent errors accumulate quadratically",
+   "solution": "import numpy as np\nfrom qc import Rx, channels\n\ndef infidelity(n, eps, kind):\n    rho = np.diag([1.0, 0.0]).astype(complex)\n    if kind == \"coherent\":\n        U = np.linalg.matrix_power(Rx(eps), n)\n        rho = U @ rho @ U.conj().T\n    else:\n        ks = channels.bit_flip(np.sin(eps / 2) ** 2)\n        for _ in range(n):\n            rho = sum(K @ rho @ K.conj().T for K in ks)\n    return float(np.real(rho[1, 1]))",
+   "starter": "import numpy as np\n\ndef infidelity(n, eps, kind):\n    return 0.0",
+   "tests": "import numpy as np\neps = 0.01\ncheck(np.isclose(infidelity(1, eps, \"coherent\"), infidelity(1, eps, \"stochastic\")), \"same error after one step\")\nr_c = infidelity(100, eps, \"coherent\") / infidelity(10, eps, \"coherent\")\nr_s = infidelity(100, eps, \"stochastic\") / infidelity(10, eps, \"stochastic\")\ncheck(90 < r_c < 101, \"coherent: 10 times the steps, about 100 times the error\")\ncheck(9 < r_s < 10.1, \"stochastic: 10 times the steps, about 10 times the error\")\ncheck(infidelity(100, eps, \"coherent\") > 9 * infidelity(100, eps, \"stochastic\"), \"after 100 steps the coherent error is about n = 100 times worse\")"
   }
  ],
  "challenges": [
@@ -709,7 +730,7 @@
    "coupling": ""
   },
   {
-   "id": "11-bell-chsh-ch4",
+   "id": "11-bell-chsh-ch2",
    "n": 3,
    "target": "state:|001>+|010>+|100>+|111>",
    "gates": "h,s,sdg",

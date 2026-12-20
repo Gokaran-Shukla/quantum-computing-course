@@ -991,4 +991,44 @@
     b.querySelectorAll("input,select").forEach((x) => x.addEventListener("input", draw));
     document.addEventListener("cu-theme", draw); draw();
   };
+  W.channelball = function (el) {
+    const b = head(el, "What noise does to the Bloch ball",
+      "Every single-qubit channel maps the Bloch ball to an ellipsoid inside it: r → M r + c. The red curves are the images of the three great circles. Choose a channel, set its strength, and apply it repeatedly to watch states flow to the channel's fixed point.");
+    b.innerHTML = `<div class="w-grid2"><canvas class="bloch-canvas" width="300" height="300" style="width:300px;height:300px"></canvas><div>
+      <div class="w-row">channel <select class="cb-ch"><option value="dep">depolarizing</option><option value="bit">bit flip (X)</option><option value="phase">phase flip (Z)</option><option value="ad" selected>amplitude damping (T₁)</option><option value="pd">phase damping (T₂)</option><option value="rot">coherent over-rotation Rx(ε)</option></select></div>
+      <div class="w-row">strength p <input type="range" class="cb-p" min="0" max="1" step="0.01" value="0.3"> <span class="cb-pv"></span></div>
+      <div class="w-row">input state θ <input type="range" class="cb-t" min="0" max="3.1416" step="0.01" value="1.2"> φ <input type="range" class="cb-f" min="0" max="6.2832" step="0.01" value="0.8"></div>
+      <div class="w-row">apply the channel <b class="cb-nv">1</b> time(s) <button class="btn small cb-more">apply again</button><button class="btn small ghost cb-reset">reset</button></div>
+      <div class="cb-read w-read"></div></div></div>`;
+    const V = window.QBloch.view(b.querySelector("canvas"));
+    let n = 1;
+    function affine(ch, p) { // M (3x3), c
+      const I3 = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+      switch (ch) {
+        case "dep": return [I3.map((r) => r.map((x) => x * (1 - p))), [0, 0, 0]];
+        case "bit": return [[[1, 0, 0], [0, 1 - 2 * p, 0], [0, 0, 1 - 2 * p]], [0, 0, 0]];
+        case "phase": return [[[1 - 2 * p, 0, 0], [0, 1 - 2 * p, 0], [0, 0, 1]], [0, 0, 0]];
+        case "ad": { const s = Math.sqrt(1 - p); return [[[s, 0, 0], [0, s, 0], [0, 0, 1 - p]], [0, 0, p]]; }
+        case "pd": { const s = Math.sqrt(1 - p); return [[[s, 0, 0], [0, s, 0], [0, 0, 1]], [0, 0, 0]]; }
+        case "rot": { const e = p * Math.PI / 4, c = Math.cos(e), s = Math.sin(e); return [[[1, 0, 0], [0, c, -s], [0, s, c]], [0, 0, 0]]; }
+      }
+    }
+    const ap = ([M, c], r) => M.map((row, i) => row[0] * r[0] + row[1] * r[1] + row[2] * r[2] + c[i]);
+    function draw() {
+      const ch = b.querySelector(".cb-ch").value, p = +b.querySelector(".cb-p").value; b.querySelector(".cb-pv").textContent = ch === "rot" ? `ε = ${(p * 45).toFixed(1)}°` : p.toFixed(2);
+      b.querySelector(".cb-nv").textContent = n;
+      const A = affine(ch, p), apn = (r) => { for (let k = 0; k < n; k++) r = ap(A, r); return r; };
+      const trail = [];
+      const circ = (f) => { for (let k = 0; k <= 72; k++) trail.push(apn(f((k / 72) * 2 * PI))); trail.push(null); };
+      circ((t) => [Math.cos(t), Math.sin(t), 0]); circ((t) => [Math.cos(t), 0, Math.sin(t)]); circ((t) => [0, Math.cos(t), Math.sin(t)]);
+      const th = +b.querySelector(".cb-t").value, ph = +b.querySelector(".cb-f").value, r0 = [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)], r1 = apn(r0);
+      V.set([{ v: r0, color: "#9cc3f0" }, { v: r1, color: "#2f7de1" }], trail);
+      const L = Math.hypot(...r1), F = (1 + r0[0] * r1[0] + r0[1] * r1[1] + r0[2] * r1[2]) / 2;
+      const fixed = { dep: "the centre (maximally mixed state)", bit: "the x axis (any mixture of |+⟩ and |−⟩)", phase: "the z axis (diagonal states)", ad: "the north pole |0⟩ (the ground state)", pd: "the z axis", rot: "the x axis (it is a unitary rotation, so nothing shrinks)" }[ch];
+      b.querySelector(".cb-read").innerHTML = `input (light blue) r = (${r0.map((x) => x.toFixed(2)).join(", ")}) → output (blue) (${r1.map((x) => x.toFixed(2)).join(", ")}) · purity ${((1 + L * L) / 2).toFixed(3)} · fidelity with the input <b>${F.toFixed(4)}</b><br>Fixed points: ${fixed}. ` + (ch === "rot" ? "A coherent error keeps states pure but rotates them; errors from repeated applications add up in <i>amplitude</i> (the angle grows as nε), so the infidelity grows as n², not n." : ch === "ad" ? "Amplitude damping is not unital: it moves the centre of the ball towards |0⟩ (energy relaxation)." : "This channel is unital: the maximally mixed state stays at the centre.");
+    }
+    b.querySelector(".cb-more").onclick = () => { n++; draw(); }; b.querySelector(".cb-reset").onclick = () => { n = 1; draw(); };
+    b.querySelectorAll("input,select").forEach((x) => x.addEventListener("input", () => { if (x.classList.contains("cb-ch")) n = 1; draw(); }));
+    document.addEventListener("cu-theme", draw); draw();
+  };
 })();

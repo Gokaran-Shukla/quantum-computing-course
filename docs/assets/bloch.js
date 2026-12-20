@@ -69,7 +69,8 @@
       // trail
       if (st.trail.length > 1) {
         ctx.strokeStyle = COLORS[0]; ctx.lineWidth = 1.6; ctx.globalAlpha = 0.6; ctx.beginPath();
-        st.trail.forEach((v, k) => { const p = proj(v, R, cx, cy); if (k) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
+        let pen = false;   // a null entry lifts the pen (breaks the path)
+        st.trail.forEach((v) => { if (!v) { pen = false; return; } const p = proj(v, R, cx, cy); if (pen) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); pen = true; });
         ctx.stroke(); ctx.globalAlpha = 1;
       }
       // state vectors

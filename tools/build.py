@@ -29,6 +29,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+_ISCH = lambda e: re.search(r"-ch\d+$", e) is not None
 import re
 import shutil
 import subprocess
@@ -352,7 +353,7 @@ class Renderer:
                 f'<div class="answer-body">{sol}{walk_html}</div></details></div>')
 
     def challenge(self, title: str, lines: list[str]) -> str:
-        cid = f"{self.module_id}-ch{sum(1 for e in self.exercises if '-ch' in e) + 1}"
+        cid = f"{self.module_id}-ch{sum(1 for e in self.exercises if _ISCH(e)) + 1}"
         self.exercises.append(cid)
         meta, body, i = {}, [], 0
         while i < len(lines) and (m := re.match(r"^(target|gates|max|n|locked|start|panels|coupling):\s*(.*)$", lines[i])):
@@ -497,7 +498,7 @@ def sidebar(modules: list[dict], active: str, depth: str) -> str:
 
 def card_html(m: dict) -> str:
     focus = f'<span class="pill focus">{esc(m["focus"])}</span>' if m["focus"] else ""
-    nch = sum(1 for e in m["exercises"] if "-ch" in e)
+    nch = sum(1 for e in m["exercises"] if _ISCH(e))
     return (f'<a class="card" href="modules/{m["id"]}.html" data-mod="{m["id"]}">'
             f'<div class="card-top"><span class="cnum">{m["num"]:02d}</span>{focus}</div>'
             f'<h3>{esc(m["title"])}</h3><p>{esc(m["summary_short"])}</p>'
@@ -616,7 +617,7 @@ def build() -> None:
         toc_html = "".join(f'<li><a href="#{s}">{t}</a></li>' for s, t in toc)
         focus = f'<span class="pill focus">{esc(m["focus"])}</span>' if m["focus"] else ""
         tm = f'<span class="pill">⏱ {esc(m["time"])}</span>' if m["time"] else ""
-        nch = sum(1 for e in r.exercises if "-ch" in e)
+        nch = sum(1 for e in r.exercises if _ISCH(e))
         body = f"""
 <article class="module" data-module="{m['id']}">
   <div class="module-hero">
@@ -644,8 +645,8 @@ def build() -> None:
             cards.append(f'<h3 class="part-title">{esc(m["part"])}</h3>')
             last_part = m["part"]
         cards.append(card_html(m))
-    n_ex = sum(len([e for e in m["exercises"] if "-ch" not in e]) for m in manifest)
-    n_ch = sum(len([e for e in m["exercises"] if "-ch" in e]) for m in manifest)
+    n_ex = sum(len([e for e in m["exercises"] if not _ISCH(e)]) for m in manifest)
+    n_ch = sum(len([e for e in m["exercises"] if _ISCH(e)]) for m in manifest)
     index_body = f"""
 <section class="hero">
   <h1>Quantum Computing Mastery</h1>
