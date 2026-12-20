@@ -676,4 +676,59 @@
     }
     b.querySelectorAll("input").forEach((x) => x.addEventListener("input", draw)); draw();
   };
+
+  /* ------------------------------------------------------------ Shor's algorithm, end to end */
+  W.shor = function (el) {
+    const b = head(el, "Shor's algorithm, step by step",
+      "Choose N and a base a. The quantum part (simulated exactly) returns an m with m/2^t ≈ s/r; continued fractions turn it into a guess for the order r; then gcd(a^(r/2) ± 1, N) gives the factors.");
+    const gcd = (x, y) => { while (y) [x, y] = [y, x % y]; return Math.abs(x); };
+    const powmod = (a, e, n) => { let r = 1, x = a % n; while (e > 0) { if (e & 1) r = (r * x) % n; x = (x * x) % n; e = Math.floor(e / 2); } return r; };
+    const Ns = [15, 21, 33, 35, 39, 51, 55, 57, 65, 77, 85, 91];
+    b.innerHTML = `<div class="w-row">N <select class="sh-n">${Ns.map((n) => `<option>${n}</option>`).join("")}</select> a <select class="sh-a"></select> <button class="btn small sh-go">Run the quantum part</button><button class="btn small ghost sh-clr">clear</button></div><div class="sh-out"></div><div class="sh-runs"></div>`;
+    let runs = [];
+    function setup() {
+      const N = +b.querySelector(".sh-n").value;
+      b.querySelector(".sh-a").innerHTML = Array.from({ length: N - 3 }, (_, i) => i + 2).filter((a) => gcd(a, N) === 1).map((a) => `<option>${a}</option>`).join("");
+      runs = []; draw();
+    }
+    function info() {
+      const N = +b.querySelector(".sh-n").value, a = +b.querySelector(".sh-a").value, n = Math.ceil(Math.log2(N)), t = 2 * n + 1, M = 2 ** t;
+      const seq = [1]; while (seq.length < 200) { const v = (seq[seq.length - 1] * a) % N; if (v === 1) break; seq.push(v); }
+      return { N, a, n, t, M, r: seq.length, seq };
+    }
+    function qpeP(phi, t, m) { const M = 2 ** t, d = phi - m / M, sd = Math.sin(PI * d); return Math.abs(sd) < 1e-12 ? 1 : (Math.sin(PI * M * d) / (M * sd)) ** 2; }
+    function sample(I) { // sample m from (1/r) sum_s P_qpe(s/r): pick s uniformly, then m near s/r*M
+      const s0 = Math.floor(Math.random() * I.r), phi = s0 / I.r, c = phi * I.M;
+      const cands = []; for (let d = -40; d <= 40; d++) { const m = ((Math.round(c) + d) % I.M + I.M) % I.M; cands.push([m, qpeP(phi, I.t, m)]); }
+      const tot = cands.reduce((x, y) => x + y[1], 0); let u = Math.random() * tot;
+      for (const [m, p] of cands) { u -= p; if (u <= 0) return { m, s0 }; } return { m: cands[40][0], s0 };
+    }
+    function convergents(num, den, maxDen) { const out = []; let [h0, h1, k0, k1] = [0, 1, 1, 0], x = num, y = den;
+      while (y) { const q = Math.floor(x / y); [x, y] = [y, x - q * y]; [h0, h1] = [h1, q * h1 + h0]; [k0, k1] = [k1, q * k1 + k0]; if (k1 > maxDen) break; out.push([h1, k1]); } return out; }
+    function draw() {
+      const I = info();
+      let h = `<p>n = ${I.n} bits, so t = 2n + 1 = ${I.t} counting qubits and ${I.n} work qubits (${I.t + I.n} qubits). Powers of a mod N: ${I.seq.slice(0, 24).join(", ")}${I.seq.length > 24 ? ", …" : ""} → back to 1, so the order is <b>r = ${I.r}</b> (unknown to the algorithm).</p>`;
+      // histogram in 64 bins
+      const B = Math.min(64, I.M), w = I.M / B, bins = new Array(B).fill(0);
+      for (let s0 = 0; s0 < I.r; s0++) { const c = s0 / I.r * I.M; for (let d = -30; d <= 30; d++) { const m = ((Math.round(c) + d) % I.M + I.M) % I.M; bins[Math.floor(m / w)] += qpeP(s0 / I.r, I.t, m) / I.r; } }
+      h += `<div class="cm-sub">Distribution of the counting register (grouped into ${B} bins of ${w}): peaks at m ≈ 2^t·s/r for s = 0 … r−1</div>` + bars(bins, bins.map((_, i) => (i % 8 === 0 ? String(i * w) : "")), { max: Math.max(...bins), fmt: () => "" });
+      b.querySelector(".sh-out").innerHTML = h;
+      b.querySelector(".sh-runs").innerHTML = runs.map((R) => R).join("");
+    }
+    b.querySelector(".sh-go").onclick = () => {
+      const I = info(), { m, s0 } = sample(I), cv = convergents(m, I.M, I.N - 1);
+      let guess = null, rows = "";
+      for (const [p, q] of cv) { const ok = q > 0 && powmod(I.a, q, I.N) === 1; rows += `<tr><td>${p}/${q}</td><td>${(p / q).toFixed(6)}</td><td>${ok ? "a^" + q + " ≡ 1 ✓" : ""}</td></tr>`; if (ok && !guess) guess = q; }
+      let res;
+      if (!guess) res = `<span class="w-bad">No convergent's denominator is the order (this happens when gcd(s, r) > 1, here s = ${s0}, or when m fell in a sidelobe). Run again.</span>`;
+      else if (guess % 2) res = `<span class="w-bad">r = ${guess} is odd: pick another a.</span>`;
+      else { const x = powmod(I.a, guess / 2, I.N); if (x === I.N - 1) res = `<span class="w-bad">a^(r/2) ≡ −1 mod N: pick another a.</span>`;
+        else { const f1 = gcd(x - 1, I.N), f2 = gcd(x + 1, I.N); res = `<span class="w-ok">r = ${guess}; a^(r/2) mod N = ${x}; gcd(${x} − 1, ${I.N}) = ${f1}, gcd(${x} + 1, ${I.N}) = ${f2} → <b>${I.N} = ${f1} × ${I.N / f1}</b></span>`; } }
+      runs.unshift(`<div class="callout note" style="margin:8px 0"><b>Measured m = ${m}</b> (m/2^t = ${(m / I.M).toFixed(6)}; it came from s = ${s0})<table class="w-table"><tr><th>convergent</th><th>value</th><th>check</th></tr>${rows}</table>${res}</div>`);
+      runs = runs.slice(0, 4); draw();
+    };
+    b.querySelector(".sh-clr").onclick = () => { runs = []; draw(); };
+    b.querySelector(".sh-n").addEventListener("change", setup); b.querySelector(".sh-a").addEventListener("change", () => { runs = []; draw(); });
+    setup();
+  };
 })();
