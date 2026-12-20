@@ -50,3 +50,9 @@ The exercises also work offline: put `assets/qc.py` and `assets/harness.py` next
 Qubit 0 is the **leftmost** qubit of a ket, $|q_0 q_1 \cdots q_{n-1}\rangle$, as in Nielsen and Chuang. Qiskit uses the opposite order (Module 34 explains how to convert).
 
 © Gokaran Shukla. All rights reserved.
+
+## Author
+
+**Gokaran Shukla** — computational condensed matter physicist
+
+[GitHub](https://github.com/Gokaran-Shukla) · [Website](https://gokaran-shukla.github.io) · [Google Scholar](https://scholar.google.com/citations?user=ChR9ktYAAAAJ) · [ORCID](https://orcid.org/0000-0001-9332-3332)
