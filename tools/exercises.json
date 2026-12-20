@@ -48,6 +48,41 @@
    "solution": "import numpy as np\n\ndef expmi(H, t):\n    H = np.asarray(H, dtype=complex)\n    w, V = np.linalg.eigh(H)\n    return V @ np.diag(np.exp(-1j * w * t)) @ V.conj().T",
    "starter": "import numpy as np\n\ndef expmi(H, t):\n    H = np.asarray(H, dtype=complex)\n    return np.eye(H.shape[0], dtype=complex)",
    "tests": "import numpy as np\nX = np.array([[0, 1], [1, 0]], dtype=complex); Z = np.diag([1, -1]).astype(complex)\ncheck_close(expmi(X, np.pi / 2), -1j * X, \"e^{-i (pi/2) X} = -iX\")\ncheck_close(expmi(Z, 0.3), np.diag([np.exp(-0.3j), np.exp(0.3j)]), \"the exponential of a diagonal matrix is diagonal\")\nrng = np.random.default_rng(1)\nA = rng.normal(size=(4, 4)) + 1j * rng.normal(size=(4, 4)); Hh = A + A.conj().T\nU = expmi(Hh, 0.8)\ncheck_close(U.conj().T @ U, np.eye(4), \"the result is unitary for a random 4x4 Hermitian H\", tol=1e-9)\ncheck_close(expmi(Hh, 0.3) @ expmi(Hh, 0.5), U, \"U(0.3) U(0.5) = U(0.8): evolution composes\", tol=1e-9)\ncheck_close(expmi(Hh, 0), np.eye(4), \"U(0) = I\", tol=1e-12)"
+  },
+  {
+   "id": "03-dirac-notation-tensor-products-ex1",
+   "title": "Projectors from kets",
+   "solution": "import numpy as np\n\ndef projector(v):\n    v = np.asarray(v, dtype=complex)\n    v = v / np.linalg.norm(v)\n    return np.outer(v, v.conj())",
+   "starter": "import numpy as np\n\ndef projector(v):\n    v = np.asarray(v, dtype=complex)\n    return np.outer(v, v)",
+   "tests": "import numpy as np\nP = projector([1, 1j])\ncheck_close(P, np.array([[1, -1j], [1j, 1]]) / 2, \"projector onto |+i> = (|0> + i|1>)/sqrt2\")\ncheck_close(P @ P, P, \"P^2 = P (idempotent)\")\ncheck_close(P, P.conj().T, \"P is Hermitian\")\ncheck_close(np.trace(projector([3, 4, 0])), 1, \"a projector onto one direction has trace 1 (input not normalised)\")\nv = np.array([1, 2j, -1]); w = np.array([2j, 1, 0])\ncheck_close(projector(v) @ w, v * np.vdot(v, w) / np.vdot(v, v), \"P w = v <v|w> / <v|v>\")"
+  },
+  {
+   "id": "03-dirac-notation-tensor-products-ex2",
+   "title": "A gate on one qubit, as a big matrix",
+   "solution": "import numpy as np\n\ndef gate_on(U, k, n):\n    left = np.eye(2 ** k)\n    right = np.eye(2 ** (n - k - 1))\n    return np.kron(np.kron(left, U), right)",
+   "starter": "import numpy as np\n\ndef gate_on(U, k, n):\n    return np.kron(U, np.eye(2 ** (n - 1)))",
+   "tests": "import numpy as np\nfrom qc import ket, X, H, Z, apply\ncheck_close(gate_on(X, 2, 3) @ ket(\"000\"), ket(\"001\"), \"X on qubit 2 of 3 maps |000> to |001>\")\ncheck_close(gate_on(X, 0, 3) @ ket(\"010\"), ket(\"110\"), \"X on qubit 0 maps |010> to |110>\")\nrng = np.random.default_rng(3); psi = rng.normal(size=16) + 1j * rng.normal(size=16)\ncheck_close(gate_on(H, 1, 4) @ psi, apply(psi, H, 1), \"H on qubit 1 of 4 agrees with the reshape method qc.apply\")\ncheck_close(gate_on(Z, 0, 1), Z, \"n = 1: the gate itself\")\ncheck(gate_on(X, 3, 5).shape == (32, 32), \"the result is 2^n x 2^n\")"
+  },
+  {
+   "id": "03-dirac-notation-tensor-products-ex3",
+   "title": "The Hadamard transform from its formula",
+   "solution": "import numpy as np\n\ndef hadamard_column(x, n):\n    N = 2 ** n\n    signs = [(-1) ** bin(x & y).count(\"1\") for y in range(N)]\n    return np.array(signs, dtype=complex) / np.sqrt(N)",
+   "starter": "import numpy as np\n\ndef hadamard_column(x, n):\n    N = 2 ** n\n    return np.ones(N) / np.sqrt(N)",
+   "tests": "import numpy as np\nfrom qc import H, kron, basis\nfor n in (1, 2, 4):\n    Hn = kron(*([H] * n))\n    ok = all(np.allclose(hadamard_column(x, n), Hn @ basis(x, n)) for x in range(2 ** n))\n    check(ok, f\"matches the Kronecker product H^(x){n} on every basis state\")\ncheck_close(hadamard_column(0, 3), np.ones(8) / np.sqrt(8), \"x = 0 gives the uniform superposition\")\ncheck_close(np.vdot(hadamard_column(5, 3), hadamard_column(6, 3)), 0, \"different x give orthogonal states\")"
+  },
+  {
+   "id": "03-dirac-notation-tensor-products-ex4",
+   "title": "Product or entangled?",
+   "solution": "import numpy as np\n\ndef is_product(psi, tol=1e-9):\n    C = np.asarray(psi, dtype=complex).reshape(2, 2)\n    return bool(abs(C[0, 0] * C[1, 1] - C[0, 1] * C[1, 0]) < tol)",
+   "starter": "import numpy as np\n\ndef is_product(psi, tol=1e-9):\n    return True",
+   "tests": "import numpy as np\nfrom qc import ket, bell, kron\ncheck(is_product(ket(\"+1\")), \"|+>|1> is a product state\")\ncheck(not is_product(bell(0)), \"the Bell state (|00> + |11>)/sqrt2 is entangled\")\ncheck(not is_product(bell(3)), \"the singlet (|01> - |10>)/sqrt2 is entangled\")\nrng = np.random.default_rng(0); a = rng.normal(size=2) + 1j * rng.normal(size=2); b = rng.normal(size=2) + 1j * rng.normal(size=2)\ncheck(is_product(kron(a, b) / np.linalg.norm(kron(a, b))), \"a random product state is recognised\")\ncheck(not is_product(np.array([1, 1, 1, -1]) / 2), \"(|00> + |01> + |10> - |11>)/2 is entangled\")\ncheck(is_product(np.array([1, 1, 1, 1]) / 2), \"the uniform superposition |++> is a product state\")"
+  },
+  {
+   "id": "03-dirac-notation-tensor-products-ex8",
+   "title": "Expectation values of Pauli strings",
+   "solution": "import numpy as np\n\nPAULI = {\"I\": np.eye(2), \"X\": np.array([[0, 1], [1, 0]]),\n         \"Y\": np.array([[0, -1j], [1j, 0]]), \"Z\": np.diag([1, -1])}\n\ndef pauli_expectation(psi, s):\n    P = np.array([[1]], dtype=complex)\n    for c in s:\n        P = np.kron(P, PAULI[c])\n    psi = np.asarray(psi, dtype=complex)\n    return float(np.real(np.vdot(psi, P @ psi)))",
+   "starter": "import numpy as np\n\nPAULI = {\"I\": np.eye(2), \"X\": np.array([[0, 1], [1, 0]]),\n         \"Y\": np.array([[0, -1j], [1j, 0]]), \"Z\": np.diag([1, -1])}\n\ndef pauli_expectation(psi, s):\n    return 0.0",
+   "tests": "import numpy as np\nfrom qc import bell, ket, Circuit\nb = bell(0)\ncheck_close(pauli_expectation(b, \"ZZ\"), 1, \"<ZZ> = 1 for (|00>+|11>)/sqrt2\")\ncheck_close(pauli_expectation(b, \"XX\"), 1, \"<XX> = 1 for (|00>+|11>)/sqrt2\")\ncheck_close(pauli_expectation(b, \"YY\"), -1, \"<YY> = -1 for (|00>+|11>)/sqrt2\")\ncheck_close(pauli_expectation(b, \"ZI\"), 0, \"<ZI> = 0: each qubit alone is random\")\ncheck_close(pauli_expectation(ket(\"+0\"), \"XZ\"), 1, \"<XZ> = 1 for |+0>\")\npsi = Circuit(3).h(0).cx(0, 1).ry(0.7, 2).state()\ncheck_close(pauli_expectation(psi, \"ZZZ\"), np.cos(0.7), \"<ZZZ> on a 3-qubit state\")\ncheck(isinstance(pauli_expectation(b, \"XX\"), float), \"returns a float\")"
   }
  ],
  "challenges": [
@@ -86,6 +121,33 @@
    "max": 3,
    "locked": "h q[0]; s q[0];",
    "solution": "s q[0];\nh q[0];"
+  },
+  {
+   "id": "03-dirac-notation-tensor-products-ch1",
+   "n": 2,
+   "target": "state:|10>-|11>",
+   "gates": "h,x",
+   "max": 3,
+   "locked": "",
+   "solution": "x q[0];\nx q[1];\nh q[1];"
+  },
+  {
+   "id": "03-dirac-notation-tensor-products-ch2",
+   "n": 3,
+   "target": "state:|000>+|001>+|010>+|011>+|100>+|101>+|110>+|111>",
+   "gates": "h,x",
+   "max": 3,
+   "locked": "",
+   "solution": "h q[0];\nh q[1];\nh q[2];"
+  },
+  {
+   "id": "03-dirac-notation-tensor-products-ch3",
+   "n": 2,
+   "target": "state:|00>-|01>+i|10>-i|11>",
+   "gates": "h,x,s,z",
+   "max": 4,
+   "locked": "",
+   "solution": "h q[0];\ns q[0];\nx q[1];\nh q[1];"
   }
  ]
 }

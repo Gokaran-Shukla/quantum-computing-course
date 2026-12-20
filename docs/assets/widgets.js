@@ -215,4 +215,33 @@
     document.addEventListener("cu-theme", draw); window.addEventListener("resize", () => { cv.fit(); draw(); });
     sync(); draw();
   };
+
+  /* ------------------------------------------------------------ tensor products of single-qubit states */
+  W.tensor = function (el, args) {
+    const b = head(el, "Building multi-qubit states with the tensor product",
+      "Pick a state for each qubit. The joint state is their Kronecker product: amplitude of |b₀b₁…⟩ = (amplitude of b₀ in qubit 0) × (amplitude of b₁ in qubit 1) × …");
+    const R = Math.SQRT1_2;
+    const ST = { "|0⟩": [[1, 0], [0, 0]], "|1⟩": [[0, 0], [1, 0]], "|+⟩": [[R, 0], [R, 0]], "|−⟩": [[R, 0], [-R, 0]], "|+i⟩": [[R, 0], [0, R]], "|−i⟩": [[R, 0], [0, -R]], "cos·|0⟩+sin·|1⟩ (θ=π/3)": [[Math.cos(PI / 6), 0], [Math.sin(PI / 6), 0]] };
+    let n = +(args || 3) || 3, pick = ["|+⟩", "|0⟩", "|1⟩", "|0⟩"];
+    b.innerHTML = `<div class="w-row">qubits: <select class="tn-n"><option>1</option><option>2</option><option selected>3</option><option>4</option></select> <span class="tn-sel"></span></div><div class="tn-out"></div>`;
+    b.querySelector(".tn-n").value = n;
+    const mul = (a, c) => [a[0] * c[0] - a[1] * c[1], a[0] * c[1] + a[1] * c[0]];
+    const f = (x) => { const r = Math.round(x * 1e4) / 1e4; return Math.abs(r - R) < 1e-4 ? "1/√2" : Math.abs(r + R) < 1e-4 ? "−1/√2" : Math.abs(r - 0.5) < 1e-4 ? "1/2" : Math.abs(r + 0.5) < 1e-4 ? "−1/2" : Math.abs(r - 0.3536) < 1e-4 ? "1/(2√2)" : Math.abs(r + 0.3536) < 1e-4 ? "−1/(2√2)" : Math.abs(r - 0.25) < 1e-4 ? "1/4" : Math.abs(r + 0.25) < 1e-4 ? "−1/4" : r.toFixed(3); };
+    const fc = (a) => Math.abs(a[1]) < 1e-9 ? f(a[0]) : Math.abs(a[0]) < 1e-9 ? f(a[1]) + "i" : `(${f(a[0])}${a[1] < 0 ? "" : "+"}${f(a[1])}i)`;
+    function draw() {
+      b.querySelector(".tn-sel").innerHTML = Array.from({ length: n }, (_, q) => `q${q}: <select data-q="${q}">${Object.keys(ST).map((k) => `<option ${k === pick[q] ? "selected" : ""}>${k}</option>`).join("")}</select>`).join(" ⊗ ");
+      b.querySelectorAll(".tn-sel select").forEach((x) => x.addEventListener("change", () => { pick[+x.dataset.q] = x.value; draw(); }));
+      let rows = "";
+      for (let i = 0; i < 1 << n; i++) {
+        let a = [1, 0], parts = [];
+        for (let q = 0; q < n; q++) { const bit = (i >> (n - 1 - q)) & 1, c = ST[pick[q]][bit]; a = mul(a, c); parts.push(fc(c)); }
+        const m = Math.hypot(...a);
+        rows += `<tr class="${m < 1e-9 ? "muted" : ""}"><td><code>${i}</code></td><td><code>|${i.toString(2).padStart(n, "0")}⟩</code></td><td>${parts.join(" × ")}</td><td><b>${fc(a)}</b></td><td><div class="ampbar"><span style="width:${m * 100}%;background:var(--accent)"></span></div></td></tr>`;
+      }
+      b.querySelector(".tn-out").innerHTML = `<table class="w-table"><thead><tr><th>index</th><th>basis state</th><th>factors (one per qubit)</th><th>amplitude</th><th>|amplitude|</th></tr></thead><tbody>${rows}</tbody></table>
+        <p class="small muted">${1 << n} amplitudes from only ${2 * n} numbers: a product state is a tiny corner of the ${1 << n}-dimensional space. States that cannot be written this way are <b>entangled</b> (Module 07).</p>`;
+    }
+    b.querySelector(".tn-n").addEventListener("change", (e) => { n = +e.target.value; draw(); });
+    draw();
+  };
 })();
