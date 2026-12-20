@@ -1371,4 +1371,71 @@
     b.querySelector(".ru-l").addEventListener("change", init); b.querySelector(".ru-t").addEventListener("change", () => { it = 0; draw(); });
     document.addEventListener("cu-theme", draw); init();
   };
+  W.fermionmap = function (el) {
+    const b = head(el, "Fermions to qubits: Jordan–Wigner, parity and Bravyi–Kitaev",
+      "Choose a fermionic operator on n modes and an encoding. The widget builds it in second quantisation and prints its Pauli decomposition. Each encoding stores a different linear function of the occupation numbers in the qubits (the matrix β below, over GF(2)), which trades the locality of occupation numbers against the locality of parities. Watch the Pauli weights: Jordan–Wigner strings grow linearly with the distance between modes, Bravyi–Kitaev strings only logarithmically.");
+    b.innerHTML = `<div class="w-row">modes n <select class="fm-n">${[2, 3, 4, 5, 6, 7, 8].map((k) => `<option${k === 8 ? " selected" : ""}>${k}</option>`).join("")}</select>
+      encoding <select class="fm-e"><option value="jw">Jordan–Wigner</option><option value="par">parity</option><option value="bk">Bravyi–Kitaev (Fenwick tree)</option></select>
+      operator <select class="fm-o"><option value="a">a_i</option><option value="n">n_i = a†_i a_i</option><option value="hop" selected>hopping a†_i a_j + a†_j a_i</option><option value="nn">n_i n_j</option></select>
+      i <select class="fm-i"></select> j <select class="fm-j"></select></div>
+      <div class="w-grid2"><div class="fm-out" style="font-family:var(--mono);font-size:13px"></div><div class="fm-mat"></div></div><div class="fm-read w-read"></div>`;
+    // Pauli algebra: term = {x: Uint8Array, z: Uint8Array} representing X^x Z^z (per site), with complex coefficient
+    const key = (x, z) => Array.from(x).join("") + "|" + Array.from(z).join("");
+    function add(map, x, z, c) { const k = key(x, z); const o = map.get(k); if (o) { o.c = [o.c[0] + c[0], o.c[1] + c[1]]; } else map.set(k, { x, z, c }); }
+    const cm = (a, c) => [a[0] * c[0] - a[1] * c[1], a[0] * c[1] + a[1] * c[0]];
+    function mul(A, B) { const out = new Map();
+      for (const p of A.values()) for (const q of B.values()) { let sgn = 0; for (let k = 0; k < p.x.length; k++) sgn ^= p.z[k] & q.x[k];   // Z^z1 X^x2 = (-1)^{z1.x2} X^x2 Z^z1
+        const x = p.x.map((v, k) => v ^ q.x[k]), z = p.z.map((v, k) => v ^ q.z[k]); let c = cm(p.c, q.c); if (sgn) c = [-c[0], -c[1]]; add(out, x, z, c); }
+      return out; }
+    const sum = (A, B, s = 1) => { const out = new Map(); for (const p of A.values()) add(out, p.x, p.z, p.c); for (const q of B.values()) add(out, q.x, q.z, [s * q.c[0], s * q.c[1]]); return out; };
+    function dagger(A) { // (c X^x Z^z)^† = c* Z^z X^x = c* (-1)^{x.z} X^x Z^z
+      const out = new Map(); for (const p of A.values()) { let s = 0; for (let k = 0; k < p.x.length; k++) s ^= p.x[k] & p.z[k]; let c = [p.c[0], -p.c[1]]; if (s) c = [-c[0], -c[1]]; add(out, p.x, p.z, c); } return out; }
+    function beta(n, enc) { const B = Array.from({ length: n }, () => new Uint8Array(n));
+      for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) B[i][k] = enc === "jw" ? (i === k ? 1 : 0) : enc === "par" ? (k <= i ? 1 : 0) : (k >= (i & (i + 1)) && k <= i ? 1 : 0);
+      return B; }
+    function solveRow(B, target) { // find r with r·B = target over GF(2) (rows combination)
+      const n = B.length; const M = B.map((row, i) => { const e = new Uint8Array(n); e[i] = 1; return [Array.from(row), Array.from(e)]; });
+      // Gaussian elimination on columns of B^T: we want sum_i r_i B[i] = target
+      const A = M.map(([row, e]) => row.concat(e)); let r = 0; const piv = [];
+      for (let c = 0; c < n && r < n; c++) { const k = A.findIndex((row, i) => i >= r && row[c]); if (k < 0) continue; [A[r], A[k]] = [A[k], A[r]]; for (let i = 0; i < n; i++) if (i !== r && A[i][c]) A[i] = A[i].map((v, j) => v ^ A[r][j]); piv.push(c); r++; }
+      const res = new Uint8Array(n); piv.forEach((c, i) => { if (target[c]) for (let j = 0; j < n; j++) res[j] ^= A[i][n + j]; }); return res;
+    }
+    function annihilate(j, n, enc) {
+      const B = beta(n, enc), col = new Uint8Array(n); for (let i = 0; i < n; i++) col[i] = B[i][j];
+      const par = new Uint8Array(n); for (let k = 0; k < j; k++) par[k] = 1; const ej = new Uint8Array(n); ej[j] = 1;
+      const P = solveRow(B, par), F = solveRow(B, ej), zero = new Uint8Array(n);
+      // a_j = X_col · Z_P · (1 - Z_F)/2   (Z's act first)
+      const XP = new Map(); add(XP, col, zero, [1, 0]); const ZP = new Map(); add(ZP, zero, P, [1, 0]);
+      const proj = new Map(); add(proj, zero, zero, [0.5, 0]); add(proj, zero, F, [-0.5, 0]);
+      return mul(mul(XP, ZP), proj);
+    }
+    function fmt(A) {
+      const terms = [...A.values()].filter((p) => Math.hypot(...p.c) > 1e-12).map((p) => {
+        let w = 0, lab = ""; for (let k = 0; k < p.x.length; k++) { const l = p.x[k] ? (p.z[k] ? "Y" : "X") : p.z[k] ? "Z" : "I"; lab += l; if (p.x[k] && p.z[k]) w++; }
+        let c = p.c; for (let k = 0; k < w; k++) c = cm(c, [0, -1]);   // X Z = -iY
+        return { lab, c, wt: [...lab].filter((ch) => ch !== "I").length };
+      }).sort((a, b2) => a.lab < b2.lab ? -1 : 1);
+      const cs = (c) => { const r = Math.abs(c[0]) < 1e-12 ? 0 : c[0], i = Math.abs(c[1]) < 1e-12 ? 0 : c[1]; if (!i) return (r >= 0 ? "+" : "−") + Math.abs(r).toFixed(3); if (!r) return (i >= 0 ? "+" : "−") + Math.abs(i).toFixed(3) + "i"; return `+(${r.toFixed(3)}${i >= 0 ? "+" : "−"}${Math.abs(i).toFixed(3)}i)`; };
+      return { html: terms.map((t) => `<div>${cs(t.c)} · ${t.lab.split("").map((ch) => ch === "I" ? `<span style="opacity:.35">I</span>` : `<b style="color:${{ X: "#e2552e", Y: "#2aa36b", Z: "#2f7de1" }[ch]}">${ch}</b>`).join("")}</div>`).join(""), maxw: Math.max(0, ...terms.map((t) => t.wt)), nt: terms.length };
+    }
+    function opts() { const n = +b.querySelector(".fm-n").value; ["fm-i", "fm-j"].forEach((c, k) => { const s2 = b.querySelector("." + c), cur = s2.value === "" ? NaN : +s2.value; s2.innerHTML = Array.from({ length: n }, (_, i) => `<option${i === (isNaN(cur) || cur >= n ? (k ? n - 1 : 0) : cur) ? " selected" : ""}>${i}</option>`).join(""); }); }
+    function draw() {
+      const n = +b.querySelector(".fm-n").value, enc = b.querySelector(".fm-e").value, o = b.querySelector(".fm-o").value, i = +b.querySelector(".fm-i").value, j = +b.querySelector(".fm-j").value;
+      b.querySelector(".fm-j").disabled = o === "a" || o === "n";
+      const ai = annihilate(i, n, enc), aj = annihilate(j, n, enc), ni = mul(dagger(ai), ai), nj = mul(dagger(aj), aj);
+      let A, name;
+      if (o === "a") { A = ai; name = `a<sub>${i}</sub>`; } else if (o === "n") { A = ni; name = `n<sub>${i}</sub>`; }
+      else if (o === "hop") { A = sum(mul(dagger(ai), aj), mul(dagger(aj), ai)); name = `a†<sub>${i}</sub>a<sub>${j}</sub> + a†<sub>${j}</sub>a<sub>${i}</sub>`; }
+      else { A = mul(ni, nj); name = `n<sub>${i}</sub>n<sub>${j}</sub>`; }
+      const f = fmt(A);
+      b.querySelector(".fm-out").innerHTML = `<div class="small muted" style="font-family:var(--sans)">${name} = (qubit 0 on the left)</div>` + (f.html || "0");
+      const B = beta(n, enc);
+      b.querySelector(".fm-mat").innerHTML = `<div class="small muted">β: qubit q stores the parity of the modes marked in row q</div><table class="w-table" style="font-family:var(--mono);display:table;width:auto">` + B.map((row, q) => `<tr><td>q${q}</td>${Array.from(row).map((v) => `<td style="color:${v ? "var(--ink)" : "var(--line)"}">${v}</td>`).join("")}</tr>`).join("") + `</table>`;
+      // worst-case hopping weight across all pairs for this encoding
+      let worst = 0; for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) { const ap = annihilate(p, n, enc), aq = annihilate(q, n, enc); worst = Math.max(worst, fmt(sum(mul(dagger(ap), aq), mul(dagger(aq), ap))).maxw); }
+      b.querySelector(".fm-read").innerHTML = `${f.nt} Pauli term(s), largest weight <b>${f.maxw}</b> · worst hopping term over all pairs of modes in this encoding: weight <b>${worst}</b> (n = ${n}). Jordan–Wigner: up to n; Bravyi–Kitaev: O(log n).`;
+    }
+    b.querySelector(".fm-n").addEventListener("change", () => { opts(); draw(); }); ["fm-e", "fm-o", "fm-i", "fm-j"].forEach((c) => b.querySelector("." + c).addEventListener("change", draw));
+    opts(); draw();
+  };
 })();

@@ -531,6 +531,20 @@
    "solution": "import numpy as np\n\ndef kernel(x, xp):\n    return float(np.prod(np.cos((np.asarray(x) - np.asarray(xp)) / 2) ** 2))\n\ndef kernel_stats(n, samples, rng):\n    x = rng.uniform(0, 2 * np.pi, (samples, n))\n    xp = rng.uniform(0, 2 * np.pi, (samples, n))\n    k = np.prod(np.cos((x - xp) / 2) ** 2, axis=1)\n    return float(k.mean()), float(k.var())",
    "starter": "import numpy as np\n\ndef kernel(x, xp):\n    return 1.0\n\ndef kernel_stats(n, samples, rng):\n    return 1.0, 0.0",
    "tests": "import numpy as np\nfrom qc import Ry\nfrom functools import reduce\nx, xp = np.array([0.3, 1.2, 2.0]), np.array([1.1, -0.4, 2.5])\nphi = lambda v: reduce(np.kron, [Ry(t) @ np.array([1, 0]) for t in v])\ncheck(abs(kernel(x, xp) - abs(phi(x).conj() @ phi(xp)) ** 2) < 1e-12, \"formula matches the state overlap\")\ncheck(kernel(x, x) == 1.0, \"k(x, x) = 1\")\nrng = np.random.default_rng(0)\nmeans = [kernel_stats(n, 20000, rng)[0] for n in (1, 2, 4, 8)]\ncheck(all(abs(m - 0.5 ** n) < 0.1 * 0.5 ** n for m, n in zip(means, (1, 2, 4, 8))), \"E[k] = 2^-n\")\ncheck(kernel_stats(16, 20000, rng)[1] < 1e-6, \"16 qubits: the kernel is essentially constant\")"
+  },
+  {
+   "id": "29-second-quantization-fermion-mappings-ex1",
+   "title": "Build Jordan\u2013Wigner operators",
+   "solution": "import numpy as np\nfrom functools import reduce\n\ndef jw_annihilation(j, n):\n    Z = np.diag([1.0, -1.0])\n    sigma_minus = np.array([[0.0, 1.0], [0.0, 0.0]])        # |0><1|: empties an occupied mode\n    return reduce(np.kron, [Z] * j + [sigma_minus] + [np.eye(2)] * (n - j - 1))",
+   "starter": "import numpy as np\n\ndef jw_annihilation(j, n):\n    return np.zeros((2 ** n, 2 ** n))",
+   "tests": "import numpy as np\nn = 4\na = [jw_annihilation(j, n) for j in range(n)]\nad = [m.conj().T for m in a]\nok = all(np.allclose(a[i] @ ad[j] + ad[j] @ a[i], np.eye(2 ** n) * (i == j)) and np.allclose(a[i] @ a[j] + a[j] @ a[i], 0)\n         for i in range(n) for j in range(n))\ncheck(ok, \"canonical anticommutation relations\")\nX = np.array([[0, 1], [1, 0]]); Y = np.array([[0, -1j], [1j, 0]]); I = np.eye(2)\nhop = ad[1] @ a[2] + ad[2] @ a[1]\ncheck_close(hop, 0.5 * (np.kron(np.kron(np.kron(I, X), X), I) + np.kron(np.kron(np.kron(I, Y), Y), I)), \"hopping = (XX + YY)/2 on neighbours\")\ncheck_close(ad[2] @ a[2], np.kron(np.kron(I, I), np.kron(np.diag([0, 1]), I)), \"n_2 = |1><1| on qubit 2\")"
+  },
+  {
+   "id": "29-second-quantization-fermion-mappings-ex2",
+   "title": "Free fermions versus the full Fock space",
+   "solution": "import numpy as np\n\ndef free_fermion_energy(h, N):\n    return float(np.sort(np.linalg.eigvalsh(h))[:N].sum())",
+   "starter": "import numpy as np\n\ndef free_fermion_energy(h, N):\n    return 0.0",
+   "tests": "import numpy as np\nfrom functools import reduce\ndef ann(j, n):\n    return reduce(np.kron, [np.diag([1.0, -1.0])] * j + [np.array([[0.0, 1.0], [0.0, 0.0]])] + [np.eye(2)] * (n - j - 1))\nrng = np.random.default_rng(3)\nM = 6\nh = rng.normal(size=(M, M)); h = (h + h.T) / 2\na = [ann(j, M) for j in range(M)]\nH = sum(h[p, q] * a[p].T @ a[q] for p in range(M) for q in range(M))\nNop = np.real(np.diag(sum(m.T @ m for m in a)))\nfor N in (1, 2, 3, 4):\n    idx = np.flatnonzero(np.isclose(Nop, N))\n    E = np.linalg.eigvalsh(H[np.ix_(idx, idx)])[0]\n    check(abs(E - free_fermion_energy(h, N)) < 1e-9, f\"N = {N}: sum of the {N} lowest orbital energies\")\ncheck(abs(free_fermion_energy(-np.diag(np.ones(9), 1) - np.diag(np.ones(9), -1), 5) - (-2 * sum(np.cos(np.pi * k / 11) for k in range(1, 6)))) < 1e-9, \"open chain: E = -2 sum cos(pi k/(L+1))\")"
   }
  ],
  "challenges": [
