@@ -1330,4 +1330,45 @@
     b.querySelector(".qa-hm").addEventListener("click", (ev) => { const r = ev.currentTarget.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width, y = 1 - (ev.clientY - r.top) / r.height; sel = [x * PI, y * (PI / 2)]; draw(); });
     b.querySelector(".qa-g").addEventListener("change", reset); document.addEventListener("cu-theme", draw); reset();
   };
+  W.reupload = function (el) {
+    const b = head(el, "Data re-uploading: a one-qubit model is a Fourier series",
+      "The model f(x) = ⟨Z⟩ after W(θ_L) R_x(x) … W(θ_1) R_x(x) W(θ_0)|0⟩ encodes the input L times. Each encoding can add frequency ±1, so f(x) is a Fourier series with frequencies up to L, and no more. Choose a target, the number of encodings L, and train: with too few encodings the model physically cannot represent the higher harmonics.");
+    b.innerHTML = `<div class="w-row">target <select class="ru-t"><option value="s1">sin(x)</option><option value="s2" selected>0.5 sin(x) + 0.4 cos(2x)</option><option value="s3">0.6 sin(3x)</option><option value="sq">square wave</option></select>
+      encodings L <select class="ru-l"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select>
+      <button class="btn small ru-go">▶ train</button><button class="btn small ghost ru-rs">new random start</button></div>
+      <div class="w-grid2"><div class="ru-cv"></div><div class="ru-sp"></div></div><div class="ru-read w-read"></div>`;
+    const cv = canvas(b.querySelector(".ru-cv"), 360, 230), X = cv.ctx;
+    const T = { s1: (x) => Math.sin(x), s2: (x) => 0.5 * Math.sin(x) + 0.4 * Math.cos(2 * x), s3: (x) => 0.6 * Math.sin(3 * x), sq: (x) => 0.8 * Math.sign(Math.sin(x)) };
+    const xs = Array.from({ length: 48 }, (_, i) => -PI + (2 * PI * (i + 0.5)) / 48);
+    const mul = (A, B) => [[cad(cmu(A[0][0], B[0][0]), cmu(A[0][1], B[1][0])), cad(cmu(A[0][0], B[0][1]), cmu(A[0][1], B[1][1]))], [cad(cmu(A[1][0], B[0][0]), cmu(A[1][1], B[1][0])), cad(cmu(A[1][0], B[0][1]), cmu(A[1][1], B[1][1]))]];
+    function cmu(a, c) { return [a[0] * c[0] - a[1] * c[1], a[0] * c[1] + a[1] * c[0]]; } function cad(a, c) { return [a[0] + c[0], a[1] + c[1]]; }
+    const rz = (t) => [[[Math.cos(t / 2), -Math.sin(t / 2)], [0, 0]], [[0, 0], [Math.cos(t / 2), Math.sin(t / 2)]]], ry = (t) => [[[Math.cos(t / 2), 0], [-Math.sin(t / 2), 0]], [[Math.sin(t / 2), 0], [Math.cos(t / 2), 0]]];
+    const rx = (t) => [[[Math.cos(t / 2), 0], [0, -Math.sin(t / 2)]], [[0, -Math.sin(t / 2)], [Math.cos(t / 2), 0]]];
+    const Wg = (a, bb, c) => mul(rz(c), mul(ry(bb), rz(a)));
+    function f(x, th, L) { let U = Wg(th[0], th[1], th[2]); for (let l = 1; l <= L; l++) U = mul(Wg(th[3 * l], th[3 * l + 1], th[3 * l + 2]), mul(rx(x), U));
+      const a = U[0][0], c = U[1][0]; return a[0] ** 2 + a[1] ** 2 - c[0] ** 2 - c[1] ** 2; }
+    let th = [], L = 2, timer = null, it = 0;
+    const loss = (p) => xs.reduce((a, x) => a + (f(x, p, L) - T[b.querySelector(".ru-t").value](x)) ** 2, 0) / xs.length;
+    function init() { stop(); L = +b.querySelector(".ru-l").value; th = Array.from({ length: 3 * (L + 1) }, () => (Math.random() - 0.5) * 2 * PI); it = 0; draw(); }
+    let m = [], v = [];
+    function train() { if (timer) { stop(); return; } b.querySelector(".ru-go").textContent = "■ stop"; m = th.map(() => 0); v = th.map(() => 0);
+      timer = setInterval(() => { for (let r = 0; r < 15; r++) { it++; const L0 = loss(th), g = th.map((_, k) => { const q = th.slice(); q[k] += 1e-5; return (loss(q) - L0) / 1e-5; });
+        th = th.map((p, k) => { m[k] = 0.9 * m[k] + 0.1 * g[k]; v[k] = 0.999 * v[k] + 0.001 * g[k] ** 2; return p - 0.05 * (m[k] / (1 - 0.9 ** it)) / (Math.sqrt(v[k] / (1 - 0.999 ** it)) + 1e-9); }); }
+        draw(); if (it > 1500) stop(); }, 30); }
+    function stop() { clearInterval(timer); timer = null; b.querySelector(".ru-go").textContent = "▶ train"; }
+    function draw() {
+      const W = 360, H = 230, px = (x) => 20 + ((x + PI) / (2 * PI)) * (W - 30), py = (y) => H / 2 - y * (H / 2 - 15), tf = T[b.querySelector(".ru-t").value];
+      X.clearRect(0, 0, W, H); X.strokeStyle = css("--line"); X.beginPath(); X.moveTo(20, H / 2); X.lineTo(W - 10, H / 2); X.stroke();
+      X.fillStyle = css("--muted"); xs.forEach((x) => { X.beginPath(); X.arc(px(x), py(tf(x)), 2.5, 0, 2 * PI); X.fill(); });
+      X.strokeStyle = "#e2552e"; X.lineWidth = 2; X.beginPath(); for (let i = 0; i <= 200; i++) { const x = -PI + (2 * PI * i) / 200, y = f(x, th, L); i ? X.lineTo(px(x), py(y)) : X.moveTo(px(x), py(y)); } X.stroke(); X.lineWidth = 1;
+      X.fillStyle = css("--ink"); X.font = "11px system-ui"; X.fillText("x = −π", 14, H - 4); X.fillText("x = π", W - 34, H - 4);
+      // Fourier magnitudes of the model (frequencies 0..6)
+      const M = 64, amps = []; for (let k = 0; k <= 6; k++) { let re = 0, im = 0; for (let j = 0; j < M; j++) { const x = -PI + (2 * PI * j) / M, y = f(x, th, L); re += y * Math.cos(k * x); im += y * Math.sin(k * x); } amps.push(Math.hypot(re, im) / M * (k ? 2 : 1)); }
+      b.querySelector(".ru-sp").innerHTML = bars(amps, amps.map((_, k) => "ω=" + k), { max: Math.max(0.5, ...amps), fmt: (v) => v.toFixed(2) }) + `<div class="small muted">|Fourier coefficient| of the model, by frequency</div>`;
+      b.querySelector(".ru-read").innerHTML = `L = ${L} encodings · ${3 * (L + 1)} trainable angles · iteration ${it} · mean squared error <b>${loss(th).toExponential(2)}</b> · model frequencies above ω = ${L} are exactly zero (look at the spectrum), whatever the parameters. A square wave needs infinitely many harmonics, so no finite L fits it perfectly.`;
+    }
+    b.querySelector(".ru-go").onclick = train; b.querySelector(".ru-rs").onclick = init;
+    b.querySelector(".ru-l").addEventListener("change", init); b.querySelector(".ru-t").addEventListener("change", () => { it = 0; draw(); });
+    document.addEventListener("cu-theme", draw); init();
+  };
 })();
