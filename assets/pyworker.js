@@ -37,10 +37,10 @@ self.onmessage = async (ev) => {
     await ready;
     const want = [];
     const all = code + "\n" + (tests || "");
-    if (/^\s*(import|from)\s+scipy/m.test(all) && !loaded.has("scipy")) want.push("scipy");
-    if (/^\s*(import|from)\s+matplotlib/m.test(all) && !loaded.has("matplotlib")) want.push("matplotlib");
-    if (/^\s*(import|from)\s+networkx/m.test(all) && !loaded.has("networkx")) want.push("networkx");
-    if (/^\s*(import|from)\s+sklearn/m.test(all) && !loaded.has("scikit-learn")) want.push("scikit-learn");
+    if (/^\s*(import|from)\s+[^\n]*\bscipy\b/m.test(all) && !loaded.has("scipy")) want.push("scipy");
+    if (/^\s*(import|from)\s+[^\n]*\bmatplotlib\b/m.test(all) && !loaded.has("matplotlib")) want.push("matplotlib");
+    if (/^\s*(import|from)\s+[^\n]*\bnetworkx\b/m.test(all) && !loaded.has("networkx")) want.push("networkx");
+    if (/^\s*(import|from)\s+[^\n]*\bsklearn\b/m.test(all) && !loaded.has("scikit-learn")) want.push("scikit-learn");
     if (want.length) { self.postMessage({ id, status: "packages", pkgs: want }); await py.loadPackage(want); want.forEach((p) => loaded.add(p)); }
     if (want.includes("matplotlib") || loaded.has("matplotlib")) py.runPython("import matplotlib; matplotlib.use('Agg')");
     py.setStdout({ batched: (s) => out.push(s) });
