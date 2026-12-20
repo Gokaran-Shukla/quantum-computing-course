@@ -1187,4 +1187,53 @@
     };
     b.querySelector(".sf-d").addEventListener("change", reset); reset();
   };
+  W.zne = function (el) {
+    const b = head(el, "Zero-noise extrapolation: trading variance for bias",
+      "A noisy expectation value decays as the noise grows. Measure it at amplified noise levels (scale factors λ obtained by gate folding), fit a curve, and extrapolate to λ = 0. Each point has shot noise. Watch the trade-off: more scale factors and higher-order fits remove more bias, but amplify the statistical error.");
+    b.innerHTML = `<div class="w-row">noise per circuit γ <input type="range" class="zn-g" min="0.02" max="0.8" step="0.01" value="0.25"> <span class="zn-gv"></span>
+      shots per point <select class="zn-n"><option>1000</option><option selected>10000</option><option>100000</option></select>
+      scale factors <select class="zn-s"><option value="1,3">1, 3</option><option value="1,3,5" selected>1, 3, 5</option><option value="1,2,3,4,5">1, 2, 3, 4, 5</option><option value="1,3,5,7,9">1, 3, 5, 7, 9</option></select>
+      fit <select class="zn-f"><option value="lin">linear</option><option value="rich" selected>Richardson (polynomial through all points)</option><option value="exp">exponential</option></select>
+      <button class="btn small zn-go">new experiment</button></div><div class="zn-cv"></div><div class="zn-read w-read"></div>`;
+    const cv = canvas(b.querySelector(".zn-cv"), 640, 250), X = cv.ctx, E0 = 0.8;
+    const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * PI * v); };
+    const trueE = (lam, g) => E0 * Math.exp(-g * lam) * (1 - 0.15 * (1 - Math.exp(-g * lam)));   // not exactly exponential
+    function estimate(sc, ys, fit) {
+      if (fit === "rich") return sc.reduce((acc, si, i) => acc + ys[i] * sc.reduce((pr, sj, j) => (j === i ? pr : pr * (0 - sj) / (si - sj)), 1), 0);
+      if (fit === "lin") { const m = sc.length, mx = sc.reduce((a, x) => a + x, 0) / m, my = ys.reduce((a, x) => a + x, 0) / m; const sl = sc.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / sc.reduce((a, x) => a + (x - mx) ** 2, 0); return my - sl * mx; }
+      const ok = ys.every((y) => y > 0); if (!ok) return NaN; const ls = ys.map(Math.log); return Math.exp(estimate(sc, ls, "lin"));
+    }
+    let data = null;
+    function experiment() {
+      const g = +b.querySelector(".zn-g").value, N = +b.querySelector(".zn-n").value, sc = b.querySelector(".zn-s").value.split(",").map(Number), fit = b.querySelector(".zn-f").value;
+      const sample = () => sc.map((l) => { const e = trueE(l, g); return e + gauss() * Math.sqrt(Math.max(1e-9, 1 - e * e) / N); });
+      const ys = sample(), est = estimate(sc, ys, fit);
+      const boots = []; for (let k = 0; k < 400; k++) boots.push(estimate(sc, sample(), fit));
+      const mean = boots.reduce((a, x) => a + x, 0) / boots.length, sd = Math.sqrt(boots.reduce((a, x) => a + (x - mean) ** 2, 0) / boots.length);
+      data = { g, N, sc, fit, ys, est, mean, sd };
+      draw();
+    }
+    function draw() {
+      if (!data) return; const { g, N, sc, fit, ys, est, mean, sd } = data, W = 640, H = 250, lmax = Math.max(...sc) + 0.5;
+      const px = (l) => 50 + (l / lmax) * (W - 80), py = (e) => H - 30 - (e / 1) * (H - 50);
+      X.clearRect(0, 0, W, H); X.strokeStyle = css("--line"); X.beginPath(); X.moveTo(50, py(0)); X.lineTo(W - 20, py(0)); X.moveTo(px(0), 10); X.lineTo(px(0), H - 30); X.stroke();
+      X.fillStyle = css("--ink"); X.font = "11px system-ui"; [0, 0.5, 1].forEach((e) => X.fillText(e.toFixed(1), 20, py(e) + 4)); for (let l = 0; l <= Math.floor(lmax); l++) X.fillText("λ=" + l, px(l) - 10, H - 12);
+      X.strokeStyle = css("--muted"); X.setLineDash([4, 3]); X.beginPath(); for (let i = 0; i <= 100; i++) { const l = (i / 100) * lmax; i ? X.lineTo(px(l), py(trueE(l, g))) : X.moveTo(px(l), py(trueE(l, g))); } X.stroke(); X.setLineDash([]);
+      // fitted curve through data
+      X.strokeStyle = "#2f7de1"; X.lineWidth = 2; X.beginPath(); for (let i = 0; i <= 100; i++) { const l = (i / 100) * lmax;
+        let y; if (fit === "rich") y = sc.reduce((acc, si, a) => acc + ys[a] * sc.reduce((pr, sj, j) => (j === a ? pr : pr * (l - sj) / (si - sj)), 1), 0);
+        else if (fit === "lin") { const e0 = estimate(sc, ys, "lin"), e1 = estimate(sc.map((x) => x - 1), ys, "lin"); y = e0 + (e1 - e0) * l; }
+        else { const ls = ys.map(Math.log), a0 = estimate(sc, ls, "lin"), a1 = estimate(sc.map((x) => x - 1), ls, "lin"); y = Math.exp(a0 + (a1 - a0) * l); }
+        i ? X.lineTo(px(l), py(y)) : X.moveTo(px(l), py(y)); } X.stroke(); X.lineWidth = 1;
+      ys.forEach((y, i) => { X.fillStyle = "#e2552e"; X.beginPath(); X.arc(px(sc[i]), py(y), 4, 0, 2 * PI); X.fill(); });
+      X.fillStyle = "#2aa36b"; X.beginPath(); X.arc(px(0), py(est), 5, 0, 2 * PI); X.fill();
+      X.strokeStyle = "#2aa36b"; X.beginPath(); X.moveTo(px(0), py(mean - sd)); X.lineTo(px(0), py(mean + sd)); X.stroke();
+      X.fillStyle = css("--muted"); X.fillText("ideal value " + E0, px(0) + 8, py(E0) - 6);
+      const raw = ys[0], sraw = Math.sqrt((1 - raw * raw) / N);
+      b.querySelector(".zn-gv").textContent = g.toFixed(2);
+      b.querySelector(".zn-read").innerHTML = `ideal ⟨O⟩ = <b>${E0}</b> · unmitigated (λ = 1) <b>${raw.toFixed(3)}</b> ± ${sraw.toFixed(3)} (bias ${(raw - E0).toFixed(3)}) · mitigated <b style="color:#2aa36b">${est.toFixed(3)}</b>; over 400 repeated experiments: mean ${mean.toFixed(3)} (bias ${(mean - E0).toFixed(3)}), spread ± ${sd.toFixed(3)} = <b>${(sd / sraw).toFixed(1)}×</b> the unmitigated statistical error. To match the unmitigated error bar you would need ≈ ${Math.round((sd / sraw) ** 2)}× more shots.`;
+    }
+    ["zn-g", "zn-n", "zn-s", "zn-f"].forEach((c) => b.querySelector("." + c).addEventListener("input", experiment)); b.querySelector(".zn-go").onclick = experiment;
+    document.addEventListener("cu-theme", draw); experiment();
+  };
 })();
