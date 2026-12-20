@@ -507,4 +507,47 @@
     b.querySelectorAll("input").forEach((x) => x.addEventListener("input", draw));
     draw();
   };
+
+  /* ------------------------------------------------------------ the CHSH game */
+  W.chsh = function (el) {
+    const b = head(el, "The CHSH game",
+      "A referee sends Alice a random bit x and Bob a random bit y. They win if their answer bits satisfy a ⊕ b = x·y. They share |Φ⁺⟩; on input x Alice measures along angle a_x in the x–z plane, Bob along b_y. Any classical strategy wins at most 75 %.");
+    b.innerHTML = `<div class="w-grid2"><div>
+        ${[["a0", "Alice, x = 0", 0], ["a1", "Alice, x = 1", 0.5], ["b0", "Bob, y = 0", 0.25], ["b1", "Bob, y = 1", -0.25]].map(([k, l, v]) => `<div class="w-row">${l}: angle <input type="range" class="ch-${k}" min="-1" max="1" step="0.005" value="${v}"> <span class="ch-${k}v"></span></div>`).join("")}
+        <div class="w-row">visibility of the shared pair v <input type="range" class="ch-v" min="0" max="1" step="0.01" value="1"> <span class="ch-vv"></span></div>
+        <div class="w-row"><button class="btn small ghost ch-opt">optimal angles</button><button class="btn small ghost ch-cl">a classical-like choice</button></div>
+      </div><div><div class="ch-read w-read"></div><div class="w-row"><button class="btn small ch-play">Play 1000 rounds</button></div><div class="ch-out"></div></div></div>`;
+    const g = (k) => +b.querySelector(".ch-" + k).value * PI;
+    function vals() {
+      const v = +b.querySelector(".ch-v").value, A = [g("a0"), g("a1")], B = [g("b0"), g("b1")];
+      const E = (x, y) => v * Math.cos(A[x] - B[y]);
+      const S = E(0, 0) + E(0, 1) + E(1, 0) - E(1, 1);
+      return { v, A, B, E, S, win: 0.5 + S / 8 };
+    }
+    function draw() {
+      const r = vals();
+      ["a0", "a1", "b0", "b1"].forEach((k) => (b.querySelector(`.ch-${k}v`).textContent = (+b.querySelector(".ch-" + k).value).toFixed(3) + "π"));
+      b.querySelector(".ch-vv").textContent = r.v.toFixed(2);
+      b.querySelector(".ch-read").innerHTML = `Correlations E(x,y) = v·cos(a_x − b_y): E(0,0) = ${r.E(0, 0).toFixed(3)}, E(0,1) = ${r.E(0, 1).toFixed(3)}, E(1,0) = ${r.E(1, 0).toFixed(3)}, E(1,1) = ${r.E(1, 1).toFixed(3)}<br>
+        <b>S = E(0,0) + E(0,1) + E(1,0) − E(1,1) = ${r.S.toFixed(4)}</b><br>
+        local hidden variables: |S| ≤ 2 · quantum maximum (Tsirelson): 2√2 = 2.8284<br>
+        <b>winning probability = ½ + S/8 = ${r.win.toFixed(4)}</b> <span class="${r.win > 0.75 + 1e-9 ? "w-ok" : "w-bad"}">${r.win > 0.75 + 1e-9 ? "beats every classical strategy" : "no better than classical"}</span>`;
+    }
+    b.querySelectorAll("input").forEach((x) => x.addEventListener("input", draw));
+    const setA = (a) => { ["a0", "a1", "b0", "b1"].forEach((k, i) => (b.querySelector(".ch-" + k).value = a[i])); draw(); };
+    b.querySelector(".ch-opt").onclick = () => setA([0, 0.5, 0.25, -0.25]);
+    b.querySelector(".ch-cl").onclick = () => setA([0, 0, 0, 0]);
+    b.querySelector(".ch-play").onclick = () => {
+      const r = vals(); let wins = 0; const tab = { "00": [0, 0], "01": [0, 0], "10": [0, 0], "11": [0, 0] };
+      for (let k = 0; k < 1000; k++) {
+        const x = Math.random() < 0.5 ? 1 : 0, y = Math.random() < 0.5 ? 1 : 0;
+        const same = Math.random() < (1 + r.E(x, y)) / 2;       // P(a = b) = (1 + E)/2
+        const a = Math.random() < 0.5 ? 1 : 0, bb = same ? a : 1 - a;
+        const w = (a ^ bb) === (x & y); wins += w; tab[`${x}${y}`][0] += w; tab[`${x}${y}`][1]++;
+      }
+      b.querySelector(".ch-out").innerHTML = `<p><b>${wins} / 1000</b> rounds won (${(wins / 10).toFixed(1)} %). Expected ${(r.win * 100).toFixed(1)} % ± ${(100 * Math.sqrt(r.win * (1 - r.win) / 1000)).toFixed(1)} %.</p>
+        <table class="w-table"><tr><th>inputs x y</th><th>rule</th><th>won</th></tr>${Object.entries(tab).map(([k, [w, n]]) => `<tr><td>${k}</td><td>${k === "11" ? "answers must differ" : "answers must agree"}</td><td>${w}/${n}</td></tr>`).join("")}</table>`;
+    };
+    draw();
+  };
 })();

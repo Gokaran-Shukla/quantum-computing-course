@@ -216,6 +216,27 @@
    "solution": "import numpy as np\nfrom qc import kron, bell, apply, measure, CX, H, X, Z\n\ndef teleport(psi, rng):\n    state = kron(np.asarray(psi, dtype=complex), bell(0))     # qubits: 0 = psi, (1, 2) = Bell pair\n    state = apply(state, CX, 0, 1)\n    state = apply(state, H, 0)\n    m1, state = measure(state, 0, rng)\n    m2, state = measure(state, 1, rng)\n    if m2:\n        state = apply(state, X, 2)\n    if m1:\n        state = apply(state, Z, 2)\n    bob = state.reshape(2, 2, 2)[m1, m2, :]\n    return m1, m2, bob / np.linalg.norm(bob)",
    "starter": "import numpy as np\nfrom qc import Circuit, measure, apply, X, Z\n\ndef teleport(psi, rng):\n    return 0, 0, np.array([1, 0], dtype=complex)",
    "tests": "import numpy as np\nrng = np.random.default_rng(11)\nseen, worst = set(), 1.0\nfor _ in range(200):\n    v = rng.normal(size=2) + 1j * rng.normal(size=2); v /= np.linalg.norm(v)\n    m1, m2, bob = teleport(v, rng)\n    seen.add((m1, m2)); worst = min(worst, abs(np.vdot(v, bob)) ** 2)\ncheck(worst > 1 - 1e-12, \"200 random states all arrive with fidelity 1\")\ncheck(seen == {(0, 0), (0, 1), (1, 0), (1, 1)}, \"all four measurement outcomes occur\")\nm1, m2, bob = teleport([1, 0], np.random.default_rng(0))\ncheck(abs(abs(bob[0]) - 1) < 1e-12, \"|0> is teleported to |0>\")"
+  },
+  {
+   "id": "11-bell-chsh-ex2",
+   "title": "The best classical strategy",
+   "solution": "from itertools import product\n\ndef best_classical_win():\n    best = 0.0\n    for a0, a1, b0, b1 in product((0, 1), repeat=4):\n        A, B = (a0, a1), (b0, b1)\n        wins = sum((A[x] ^ B[y]) == (x & y) for x in (0, 1) for y in (0, 1))\n        best = max(best, wins / 4)\n    return best",
+   "starter": "def best_classical_win():\n    return 1.0",
+   "tests": "check(abs(best_classical_win() - 0.75) < 1e-12, \"the best deterministic strategy wins 3/4 of the time\")"
+  },
+  {
+   "id": "11-bell-chsh-ex3",
+   "title": "The quantum CHSH value",
+   "solution": "import numpy as np\nfrom qc import X, Z, bell\n\ndef chsh_value(ta0, ta1, tb0, tb1):\n    obs = lambda t: np.cos(t) * Z + np.sin(t) * X\n    phi = bell(0)\n    E = lambda ta, tb: np.real(np.vdot(phi, np.kron(obs(ta), obs(tb)) @ phi))\n    return float(E(ta0, tb0) + E(ta0, tb1) + E(ta1, tb0) - E(ta1, tb1))",
+   "starter": "import numpy as np\n\ndef chsh_value(ta0, ta1, tb0, tb1):\n    return 2.0",
+   "tests": "import numpy as np\ncheck_close(chsh_value(0, np.pi / 2, np.pi / 4, -np.pi / 4), 2 * np.sqrt(2), \"the optimal angles give 2 sqrt2\")\ncheck_close(chsh_value(0, 0, 0, 0), 2, \"all measurements in Z: S = 2, no violation\")\nrng = np.random.default_rng(0)\ncheck(max(abs(chsh_value(*rng.uniform(-np.pi, np.pi, 4))) for _ in range(3000)) <= 2 * np.sqrt(2) + 1e-9, \"3000 random angle choices never exceed Tsirelson's bound\")\ncheck_close(chsh_value(0.3, 0.3 + np.pi / 2, 0.3 + np.pi / 4, 0.3 - np.pi / 4), 2 * np.sqrt(2), \"rotating all four angles together keeps 2 sqrt2\")"
+  },
+  {
+   "id": "11-bell-chsh-ex5",
+   "title": "The Mermin game, quantum strategy",
+   "solution": "import numpy as np\nfrom qc import ket, expect\n\ndef mermin_win_probability():\n    ghz = (ket(\"000\") + ket(\"111\")) / np.sqrt(2)\n    total = 0.0\n    for x, y, z in [(0, 0, 0), (0, 1, 1), (1, 0, 1), (1, 1, 0)]:\n        P = \"\".join(\"Y\" if bit else \"X\" for bit in (x, y, z))\n        p_even = (1 + expect(ghz, P)) / 2          # probability that a ^ b ^ c = 0\n        want_odd = x | y | z\n        total += (1 - p_even) if want_odd else p_even\n    return total / 4",
+   "starter": "def mermin_win_probability():\n    return 0.75",
+   "tests": "check(abs(mermin_win_probability() - 1) < 1e-12, \"the GHZ strategy wins every round\")"
   }
  ],
  "challenges": [
@@ -507,6 +528,26 @@
    "max": 4,
    "locked": "h q[0]; cx q[0],q[1]; h q[2]; cx q[2],q[3];",
    "solution": "cx q[1],q[2];\nh q[1];\ncx q[2],q[3];\ncz q[1],q[3];",
+   "coupling": ""
+  },
+  {
+   "id": "11-bell-chsh-ch1",
+   "n": 2,
+   "target": "state:[[0.653281482438,0],[0.270598050073,0],[0.270598050073,0],[-0.653281482438,0]]",
+   "gates": "h,ry,s,sdg",
+   "max": 2,
+   "locked": "h q[0]; cx q[0],q[1];",
+   "solution": "h q[0];\nry(-pi/4) q[1];",
+   "coupling": ""
+  },
+  {
+   "id": "11-bell-chsh-ch4",
+   "n": 3,
+   "target": "state:|001>+|010>+|100>+|111>",
+   "gates": "h,s,sdg",
+   "max": 5,
+   "locked": "h q[0]; cx q[0],q[1]; cx q[1],q[2];",
+   "solution": "h q[0];\nsdg q[1];\nh q[1];\nsdg q[2];\nh q[2];",
    "coupling": ""
   }
  ]
