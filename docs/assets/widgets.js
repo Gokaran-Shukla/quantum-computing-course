@@ -837,4 +837,52 @@
     ["qw-t", "qw-kind", "qw-coin"].forEach((c) => b.querySelector("." + c).addEventListener("input", draw));
     document.addEventListener("cu-theme", draw); draw();
   };
+  W.trotter = function (el) {
+    const b = head(el, "Trotterisation of a quantum quench",
+      "Transverse-field Ising chain H = −J Σ Zᵢ Zᵢ₊₁ − h Σ Xᵢ, started with all spins up. The exact magnetisation ⟨Z⟩(t) (grey) is compared with first-order (Lie–Trotter) and second-order (Strang) product formulas using time step Δt. Make Δt larger and watch the product formulas drift away. Compare the two plots: the local magnetisation stays accurate long after the full state has gone wrong.");
+    b.innerHTML = `<div class="w-row">spins n <select class="tr-n"><option>4</option><option>6</option><option selected>8</option></select>
+      h/J <input type="range" class="tr-h" min="0.1" max="2" step="0.05" value="1.2"> <span class="tr-hv"></span>
+      Δt <input type="range" class="tr-dt" min="0.02" max="0.8" step="0.01" value="0.4"> <span class="tr-dtv"></span>
+      plot <select class="tr-obs"><option value="mz">magnetisation ⟨Z⟩</option><option value="fid">fidelity with the exact state</option></select></div>
+      <div class="tr-cv"></div><div class="tr-read w-read"></div>`;
+    const cv = canvas(b.querySelector(".tr-cv"), 640, 240), X = cv.ctx, T = 6;
+    function sim(n, h, dt, order, nsteps, every = 1) {
+      const N = 1 << n; let re = new Float64Array(N), im = new Float64Array(N); re[0] = 1;
+      const zzPhase = (tau) => { // exp(+i J tau Σ Z Z) with J = 1
+        for (let x = 0; x < N; x++) { let s = 0; for (let i = 0; i < n - 1; i++) s += (((x >> (n - 1 - i)) ^ (x >> (n - 2 - i))) & 1) ? -1 : 1;
+          const a = s * tau, c = Math.cos(a), si = Math.sin(a), r = re[x], m = im[x]; re[x] = r * c - m * si; im[x] = r * si + m * c; } };
+      const xRot = (tau) => { // exp(+i h tau X) on every qubit
+        const c = Math.cos(h * tau), s = Math.sin(h * tau);
+        for (let i = 0; i < n; i++) { const bit = 1 << (n - 1 - i);
+          for (let x = 0; x < N; x++) if (!(x & bit)) { const y = x | bit, ar = re[x], ai = im[x], br = re[y], bi = im[y];
+            re[x] = c * ar - s * bi; im[x] = c * ai + s * br; re[y] = c * br - s * ai; im[y] = c * bi + s * ar; } } };
+      const mz = () => { let m = 0; for (let x = 0; x < N; x++) { let z = 0; for (let i = 0; i < n; i++) z += ((x >> i) & 1) ? -1 : 1; m += (re[x] ** 2 + im[x] ** 2) * z; } return m / n; };
+      const out = [[0, mz()]], snaps = [[re.slice(), im.slice()]];
+      for (let k = 1; k <= nsteps; k++) {
+        if (order === 1) { zzPhase(dt); xRot(dt); } else { zzPhase(dt / 2); xRot(dt); zzPhase(dt / 2); }
+        if (k % every === 0) { out.push([k * dt, mz()]); snaps.push([re.slice(), im.slice()]); }
+      }
+      return { out, snaps, re, im };
+    }
+    function draw() {
+      const n = +b.querySelector(".tr-n").value, h = +b.querySelector(".tr-h").value, dt = +b.querySelector(".tr-dt").value;
+      b.querySelector(".tr-hv").textContent = h.toFixed(2); b.querySelector(".tr-dtv").textContent = dt.toFixed(2);
+      const steps = Math.round(T / dt), m = Math.ceil(dt / 0.005), ex = sim(n, h, dt / m, 2, steps * m, m), s1 = sim(n, h, dt, 1, steps), s2 = sim(n, h, dt, 2, steps);
+      const obs = b.querySelector(".tr-obs").value;
+      const fid = (s) => s.snaps.map((st, k) => { const [er, ei] = ex.snaps[k]; let pr = 0, pi = 0; for (let x = 0; x < er.length; x++) { pr += er[x] * st[0][x] + ei[x] * st[1][x]; pi += er[x] * st[1][x] - ei[x] * st[0][x]; } return [k * dt, 2 * (pr * pr + pi * pi) - 1]; });
+      const exPts = obs === "mz" ? ex.out : ex.out.map(([t]) => [t, 1]), p1 = obs === "mz" ? s1.out : fid(s1), p2 = obs === "mz" ? s2.out : fid(s2);
+      const W = 640, H = 240, px = (t) => 40 + (t / T) * (W - 60), py = (m) => 20 + (1 - m) / 2 * (H - 50);
+      X.clearRect(0, 0, W, H); X.strokeStyle = css("--line"); X.beginPath(); [-1, 0, 1].forEach((m) => { X.moveTo(40, py(m)); X.lineTo(W - 20, py(m)); }); X.stroke();
+      X.fillStyle = css("--ink"); X.font = "11px system-ui"; [-1, 0, 1].forEach((m) => X.fillText(obs === "mz" ? String(m) : String((m + 1) / 2), 18, py(m) + 4)); [0, 2, 4, 6].forEach((t) => X.fillText("t=" + t, px(t) - 8, H - 8));
+      const line = (pts, col, w, dash) => { X.strokeStyle = col; X.lineWidth = w; X.setLineDash(dash || []); X.beginPath(); pts.forEach(([t, m], i) => (i ? X.lineTo(px(t), py(m)) : X.moveTo(px(t), py(m)))); X.stroke(); X.setLineDash([]); X.lineWidth = 1; };
+      line(exPts, css("--muted"), 4); line(p1, "#e2552e", 1.8); line(p2, "#2f6fd6", 1.8, [5, 3]);
+      X.fillStyle = "#e2552e"; X.fillText("1st order", W - 90, 16); X.fillStyle = "#2f6fd6"; X.fillText("2nd order", W - 90, 30); X.fillStyle = css("--muted"); X.fillText("exact", W - 90, 44);
+      // state error at the last common time (steps*dt) against the exact state at that time
+      const tEnd = steps * dt, exEnd = { re: ex.re, im: ex.im };
+      const dist = (s) => { let d = 0; for (let x = 0; x < s.re.length; x++) d += (s.re[x] - exEnd.re[x]) ** 2 + (s.im[x] - exEnd.im[x]) ** 2; return Math.sqrt(d); };
+      b.querySelector(".tr-read").innerHTML = `${steps} steps to t = ${tEnd.toFixed(2)} · state error ‖ψ<sub>Trotter</sub> − ψ<sub>exact</sub>‖: first order <b style="color:#e2552e">${dist(s1).toExponential(1)}</b>, second order <b style="color:#2f6fd6">${dist(s2).toExponential(1)}</b> · two-qubit gates (ZZ rotations): ${(n - 1) * steps} (first order) vs ${(n - 1) * (steps + 1)} (second order, merging the half steps of neighbouring steps). Halving Δt halves the first-order error but quarters the second-order error.` + (obs === "fid" ? " (Fidelity axis runs from 0 to 1.)" : "");
+    }
+    ["tr-n", "tr-h", "tr-dt", "tr-obs"].forEach((c) => b.querySelector("." + c).addEventListener("input", draw));
+    document.addEventListener("cu-theme", draw); draw();
+  };
 })();

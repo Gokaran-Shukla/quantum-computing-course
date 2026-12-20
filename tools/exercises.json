@@ -356,6 +356,27 @@
    "solution": "import numpy as np\n\ndef column_line(n):\n    m = 2 * n + 2\n    H = np.zeros((m, m))\n    for j in range(m - 1):\n        H[j, j + 1] = H[j + 1, j] = 2.0 if j == n else np.sqrt(2)\n    return H\n\ndef exit_probability(n, times):\n    E, V = np.linalg.eigh(column_line(n))\n    amp = (V[-1] * V[0]) @ np.exp(-1j * np.outer(E, times))\n    return np.abs(amp) ** 2",
    "starter": "import numpy as np\n\ndef column_line(n):\n    return np.zeros((2 * n + 2, 2 * n + 2))\n\ndef exit_probability(n, times):\n    return np.zeros(len(times))",
    "tests": "import numpy as np\nH = column_line(4)\ncheck(H.shape == (10, 10) and np.isclose(H[4, 5], 2) and np.isclose(H[0, 1], np.sqrt(2)) and np.isclose(H[8, 9], np.sqrt(2)), \"column Hamiltonian\")\nt = np.linspace(0, 40, 4000)\ncheck(exit_probability(4, t).max() > 0.7, \"depth 4: exit probability above 0.7\")\ncheck(exit_probability(40, np.linspace(0, 160, 4000)).max() > 0.25, \"depth 40 (about 10^12 vertices): still above 0.25\")\ncheck(np.argmax(exit_probability(40, np.linspace(0, 160, 4000))) < 4000 * 40 / 160, \"and it arrives within time 40 = n\")"
+  },
+  {
+   "id": "19-hamiltonian-simulation-ex3",
+   "title": "Exponentiate any Pauli string",
+   "solution": "from qc import Circuit\n\ndef pauli_evolution(pauli, theta):\n    n = len(pauli)\n    c = Circuit(n)\n    support = [q for q, p in enumerate(pauli) if p != \"I\"]\n    if not support:\n        return c                                 # e^{-i theta I/2} is a global phase\n    def basis_change(inverse=False):\n        for q in support:\n            if pauli[q] == \"X\":\n                c.h(q)\n            elif pauli[q] == \"Y\":\n                if inverse:\n                    c.h(q); c.s(q)\n                else:\n                    c.sdg(q); c.h(q)\n    basis_change()\n    for a, b in zip(support, support[1:]):\n        c.cx(a, b)                               # parity accumulates on the last qubit\n    c.rz(theta, support[-1])\n    for a, b in reversed(list(zip(support, support[1:]))):\n        c.cx(a, b)\n    basis_change(inverse=True)\n    return c",
+   "starter": "from qc import Circuit\n\ndef pauli_evolution(pauli, theta):\n    c = Circuit(len(pauli))\n    return c",
+   "tests": "import numpy as np\nfrom scipy.linalg import expm\nfrom functools import reduce\nP = {\"I\": np.eye(2), \"X\": np.array([[0, 1], [1, 0]]), \"Y\": np.array([[0, -1j], [1j, 0]]), \"Z\": np.diag([1, -1])}\ndef target(s, th): return expm(-1j * th / 2 * reduce(np.kron, [P[ch] for ch in s]))\nfor s in [\"Z\", \"X\", \"Y\", \"ZZ\", \"XY\", \"ZIZ\", \"XZIY\", \"YYYY\"]:\n    check_close(pauli_evolution(s, 0.73).unitary(), target(s, 0.73), f\"e^(-i theta {s}/2)\")\ncheck(pauli_evolution(\"XZIY\", 0.5).count_ops().get(\"cx\", 0) == 4, \"weight-3 string: 2(w-1) = 4 CNOTs\")"
+  },
+  {
+   "id": "19-hamiltonian-simulation-ex4",
+   "title": "Measure the Trotter error scaling",
+   "solution": "import numpy as np\nfrom scipy.linalg import expm\n\ndef trotter_error(A, B, t, r, order):\n    dt = t / r\n    if order == 1:\n        step = expm(-1j * A * dt) @ expm(-1j * B * dt)\n    else:\n        half = expm(-1j * A * dt / 2)\n        step = half @ expm(-1j * B * dt) @ half\n    return np.linalg.norm(np.linalg.matrix_power(step, r) - expm(-1j * (A + B) * t), 2)",
+   "starter": "import numpy as np\nfrom scipy.linalg import expm\n\ndef trotter_error(A, B, t, r, order):\n    return 0.0",
+   "tests": "import numpy as np\nX = np.array([[0, 1], [1, 0]]); Z = np.diag([1.0, -1.0])\nA, B = np.kron(Z, Z), np.kron(X, np.eye(2)) + np.kron(np.eye(2), X)\ne1 = [trotter_error(A, B, 2.0, r, 1) for r in (50, 100)]\ne2 = [trotter_error(A, B, 2.0, r, 2) for r in (50, 100)]\ncheck(1.8 < e1[0] / e1[1] < 2.2, \"first order: error proportional to 1/r\")\ncheck(3.6 < e2[0] / e2[1] < 4.4, \"second order: error proportional to 1/r^2\")\ncheck(e2[1] < e1[1] / 20, \"second order is far more accurate at the same r\")\ncheck(trotter_error(np.kron(Z, Z), np.kron(Z, np.eye(2)), 3.0, 1, 1) < 1e-12, \"commuting terms: exact with one step\")\nbound = 2.0 ** 2 / (2 * 100) * np.linalg.norm(A @ B - B @ A, 2)\ncheck(e1[1] <= bound, \"the first-order commutator bound holds\")"
+  },
+  {
+   "id": "19-hamiltonian-simulation-ex5",
+   "title": "qDRIFT as a quantum channel",
+   "solution": "import numpy as np\nfrom scipy.linalg import expm\n\ndef qdrift_channel(terms, t, N, rho):\n    lam = sum(abs(h) for h, _ in terms)\n    tau = lam * t / N\n    Us = [expm(-1j * np.sign(h) * P * tau) for h, P in terms]\n    ps = [abs(h) / lam for h, _ in terms]\n    for _ in range(N):\n        rho = sum(p * U @ rho @ U.conj().T for p, U in zip(ps, Us))\n    return rho",
+   "starter": "import numpy as np\nfrom scipy.linalg import expm\n\ndef qdrift_channel(terms, t, N, rho):\n    return rho",
+   "tests": "import numpy as np\nfrom scipy.linalg import expm\nfrom functools import reduce\nPm = {\"I\": np.eye(2), \"X\": np.array([[0, 1], [1, 0]]), \"Y\": np.array([[0, -1j], [1j, 0]]), \"Z\": np.diag([1.0, -1])}\ndef pauli(s): return reduce(np.kron, [Pm[c] for c in s])\nterms = [(1.0, pauli(\"ZZI\")), (1.0, pauli(\"IZZ\")), (0.7, pauli(\"XII\")), (0.7, pauli(\"IXI\")), (0.7, pauli(\"IIX\")), (0.3, pauli(\"YYI\")), (-0.4, pauli(\"IYY\"))]\nH = sum(h * P for h, P in terms); psi = np.zeros(8); psi[0] = 1; rho0 = np.outer(psi, psi)\nU = expm(-1j * H); exact = U @ rho0 @ U.conj().T\ndef td(a, b): return 0.5 * np.abs(np.linalg.eigvalsh(a - b)).sum()\nd = [td(qdrift_channel(terms, 1.0, N, rho0), exact) for N in (100, 400)]\ncheck(3.3 < d[0] / d[1] < 4.7, \"error proportional to 1/N\")\nlam = sum(abs(h) for h, _ in terms)\ncheck(d[1] <= 2 * lam ** 2 / 400, \"Campbell's bound 2 lambda^2 t^2 / N holds\")\ncheck(np.isclose(np.trace(qdrift_channel(terms, 1.0, 50, rho0)).real, 1), \"the channel preserves the trace\")"
   }
  ],
  "challenges": [
@@ -787,6 +808,26 @@
    "max": 4,
    "locked": "",
    "solution": "x q[1];\ncx q[2],q[1];\ncx q[0],q[1];\nx q[2];",
+   "coupling": ""
+  },
+  {
+   "id": "19-hamiltonian-simulation-ch1",
+   "n": 2,
+   "target": "qasm:qreg q[2]; rzz(0.8) q[0],q[1];",
+   "gates": "cx,rz",
+   "max": 3,
+   "locked": "",
+   "solution": "cx q[0],q[1];\nrz(0.8) q[1];\ncx q[0],q[1];",
+   "coupling": ""
+  },
+  {
+   "id": "19-hamiltonian-simulation-ch2",
+   "n": 2,
+   "target": "qasm:qreg q[2]; rxx(0.8) q[0],q[1];",
+   "gates": "h,cx,rz",
+   "max": 7,
+   "locked": "",
+   "solution": "h q[0];\nh q[1];\ncx q[0],q[1];\nrz(0.8) q[1];\ncx q[0],q[1];\nh q[0];\nh q[1];",
    "coupling": ""
   }
  ]
