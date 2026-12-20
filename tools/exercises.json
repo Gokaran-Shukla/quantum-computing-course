@@ -342,6 +342,20 @@
    "solution": "import numpy as np\n\ndef qpe_probs(phi, t):\n    M = 2 ** t; k = np.arange(M); m = np.arange(M)[:, None]\n    return np.abs(np.exp(2j * np.pi * k * (phi - m / M)).sum(axis=1) / M) ** 2\n\ndef mc_error(p, T, trials, rng):\n    est = rng.binomial(T, p, size=trials) / T\n    return float(np.mean(np.abs(est - p)))\n\ndef ae_error(p, t, trials, rng):\n    theta = np.arcsin(np.sqrt(p))\n    errs = []\n    P_plus, P_minus = qpe_probs(theta / np.pi, t), qpe_probs((-theta / np.pi) % 1, t)\n    for _ in range(trials):\n        P = P_plus if rng.random() < 0.5 else P_minus\n        m = rng.choice(2 ** t, p=P / P.sum())\n        errs.append(abs(np.sin(np.pi * m / 2 ** t) ** 2 - p))\n    return float(np.mean(errs))",
    "starter": "import numpy as np\n\ndef mc_error(p, T, trials, rng):\n    return 1.0\n\ndef ae_error(p, t, trials, rng):\n    return 1.0",
    "tests": "import numpy as np\nrng = np.random.default_rng(0)\nmc = [mc_error(0.3, 2 ** t, 2000, rng) for t in (6, 10)]\nae = [ae_error(0.3, t, 400, rng) for t in (6, 10)]\ncheck(mc[0] / mc[1] > 2.5 and mc[0] / mc[1] < 6, \"Monte Carlo: 16x more samples gives about 4x smaller error (1/sqrt T)\")\ncheck(ae[0] / ae[1] > 8, \"amplitude estimation: 16x more queries gives more than 8x smaller error (about 1/T)\")\ncheck(ae[1] < mc[1], \"with 1024 queries, amplitude estimation beats Monte Carlo\")"
+  },
+  {
+   "id": "18-quantum-walks-ex3",
+   "title": "Search on the complete graph",
+   "solution": "import numpy as np\n\ndef walk_search(A, w, gamma, times):\n    N = A.shape[0]\n    L = A - np.diag(A.sum(axis=1))\n    H = -gamma * L\n    H[w, w] -= 1\n    E, V = np.linalg.eigh(H)\n    c = V.T @ (np.ones(N) / np.sqrt(N))          # coefficients of the initial state\n    amp = (V[w] * c) @ np.exp(-1j * np.outer(E, times))\n    return np.abs(amp) ** 2",
+   "starter": "import numpy as np\n\ndef walk_search(A, w, gamma, times):\n    return np.zeros(len(times))",
+   "tests": "import numpy as np\nN = 256\nA = np.ones((N, N)) - np.eye(N)\nT = np.pi / 2 * np.sqrt(N)\np = walk_search(A, 7, 1 / N, np.array([0.0, T / 2, T]))\ncheck_close(p[0], 1 / N, \"starts at 1/N\", tol=1e-9)\ncheck(p[2] > 0.99, \"complete graph: success at time (pi/2) sqrt(N)\")\ncheck(p[1] > 0.4 and p[1] < 0.6, \"half way, about 1/2: sin^2 of a rotation\")\nq = walk_search(A, 7, 3 / N, np.linspace(0, 3 * T, 300))\ncheck(q.max() < 0.3, \"the wrong hopping rate gamma gives no search\")"
+  },
+  {
+   "id": "18-quantum-walks-ex4",
+   "title": "The column-space reduction",
+   "solution": "import numpy as np\n\ndef column_line(n):\n    m = 2 * n + 2\n    H = np.zeros((m, m))\n    for j in range(m - 1):\n        H[j, j + 1] = H[j + 1, j] = 2.0 if j == n else np.sqrt(2)\n    return H\n\ndef exit_probability(n, times):\n    E, V = np.linalg.eigh(column_line(n))\n    amp = (V[-1] * V[0]) @ np.exp(-1j * np.outer(E, times))\n    return np.abs(amp) ** 2",
+   "starter": "import numpy as np\n\ndef column_line(n):\n    return np.zeros((2 * n + 2, 2 * n + 2))\n\ndef exit_probability(n, times):\n    return np.zeros(len(times))",
+   "tests": "import numpy as np\nH = column_line(4)\ncheck(H.shape == (10, 10) and np.isclose(H[4, 5], 2) and np.isclose(H[0, 1], np.sqrt(2)) and np.isclose(H[8, 9], np.sqrt(2)), \"column Hamiltonian\")\nt = np.linspace(0, 40, 4000)\ncheck(exit_probability(4, t).max() > 0.7, \"depth 4: exit probability above 0.7\")\ncheck(exit_probability(40, np.linspace(0, 160, 4000)).max() > 0.25, \"depth 40 (about 10^12 vertices): still above 0.25\")\ncheck(np.argmax(exit_probability(40, np.linspace(0, 160, 4000))) < 4000 * 40 / 160, \"and it arrives within time 40 = n\")"
   }
  ],
  "challenges": [
@@ -753,6 +767,26 @@
    "max": 15,
    "locked": "",
    "solution": "h q[0];\nh q[1];\nx q[0];\ncz q[0],q[1];\nx q[0];\nh q[0];\nh q[1];\nx q[0];\nx q[1];\ncz q[0],q[1];\nx q[0];\nx q[1];\nh q[0];\nh q[1];",
+   "coupling": ""
+  },
+  {
+   "id": "18-quantum-walks-ch1",
+   "n": 3,
+   "target": "qasm:qreg q[3]; ccx q[1],q[2],q[0]; cx q[2],q[1]; x q[2];",
+   "gates": "x,cx,ccx",
+   "max": 3,
+   "locked": "",
+   "solution": "ccx q[1],q[2],q[0];\ncx q[2],q[1];\nx q[2];",
+   "coupling": ""
+  },
+  {
+   "id": "18-quantum-walks-ch2",
+   "n": 3,
+   "target": "qasm:qreg q[3]; x q[1]; cx q[2],q[1]; cx q[0],q[1]; x q[2];",
+   "gates": "x,cx",
+   "max": 4,
+   "locked": "",
+   "solution": "x q[1];\ncx q[2],q[1];\ncx q[0],q[1];\nx q[2];",
    "coupling": ""
   }
  ]

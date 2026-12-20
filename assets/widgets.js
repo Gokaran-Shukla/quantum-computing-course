@@ -771,4 +771,70 @@
     b.querySelector(".gr-r").onclick = reset; b.querySelector(".gr-n").addEventListener("change", reset); b.querySelector(".gr-m").addEventListener("change", reset);
     document.addEventListener("cu-theme", draw); reset();
   };
+  W.qwalk = function (el) {
+    const b = head(el, "Quantum walk vs random walk on a line",
+      "A walker starts at the origin. The classical random walk flips a fair coin each step and spreads diffusively (σ ∝ √t). The discrete-time quantum walk uses a Hadamard coin and moves in superposition: the paths interfere, the distribution has two peaks near ±t/√2, and it spreads ballistically (σ ∝ t). The continuous-time walk evolves with exp(−iAt) for the line's adjacency matrix A.");
+    b.innerHTML = `<div class="w-row">walk <select class="qw-kind"><option value="dt">discrete-time, Hadamard coin</option><option value="ct">continuous-time</option></select>
+      initial coin <select class="qw-coin"><option value="sym">(|↑⟩ + i|↓⟩)/√2 (symmetric)</option><option value="up">|↑⟩ (drifts left)</option></select>
+      steps t <input type="range" class="qw-t" min="0" max="100" value="50"> <span class="qw-tv"></span> <button class="btn small ghost qw-play">▶ animate</button></div>
+      <div class="qw-cv"></div><div class="qw-read w-read"></div>`;
+    const L = 101, cv = canvas(b.querySelector(".qw-cv"), 640, 240), ctx = cv.ctx;
+    function dtqw(t, coin) {
+      const n = 2 * L + 1; let ur = new Float64Array(n), ui = new Float64Array(n), dr = new Float64Array(n), di = new Float64Array(n);
+      if (coin === "sym") { ur[L] = Math.SQRT1_2; di[L] = Math.SQRT1_2; } else ur[L] = 1;
+      const h = Math.SQRT1_2;
+      for (let s = 0; s < t; s++) {
+        const nur = new Float64Array(n), nui = new Float64Array(n), ndr = new Float64Array(n), ndi = new Float64Array(n);
+        for (let x = 1; x < n - 1; x++) {
+          const ar = h * (ur[x] + dr[x]), ai = h * (ui[x] + di[x]), br = h * (ur[x] - dr[x]), bi = h * (ui[x] - di[x]);
+          nur[x - 1] += ar; nui[x - 1] += ai; ndr[x + 1] += br; ndi[x + 1] += bi;   // up moves left, down moves right
+        }
+        ur = nur; ui = nui; dr = ndr; di = ndi;
+      }
+      return Array.from({ length: n }, (_, x) => ur[x] ** 2 + ui[x] ** 2 + dr[x] ** 2 + di[x] ** 2);
+    }
+    function ctqw(t) {   // amplitudes i^x J_x(2t) on the infinite line (use t/2 in time units of steps)
+      const n = 2 * L + 1, tt = t / 2, out = new Array(n).fill(0);
+      // propagate with RK4 on the finite line, small steps
+      let re = new Float64Array(n), im = new Float64Array(n); re[L] = 1;
+      const dt = 0.02, steps = Math.round(tt / dt);
+      const f = (r, i) => { const dr = new Float64Array(n), di = new Float64Array(n); for (let x = 0; x < n; x++) { const sr = (x > 0 ? r[x - 1] : 0) + (x < n - 1 ? r[x + 1] : 0), si = (x > 0 ? i[x - 1] : 0) + (x < n - 1 ? i[x + 1] : 0); dr[x] = si; di[x] = -sr; } return [dr, di]; };
+      for (let s = 0; s < steps; s++) {
+        const [k1r, k1i] = f(re, im), a = (v, k, c) => v.map((y, j) => y + c * k[j]);
+        const [k2r, k2i] = f(a(re, k1r, dt / 2), a(im, k1i, dt / 2)), [k3r, k3i] = f(a(re, k2r, dt / 2), a(im, k2i, dt / 2)), [k4r, k4i] = f(a(re, k3r, dt), a(im, k3i, dt));
+        re = re.map((y, j) => y + dt / 6 * (k1r[j] + 2 * k2r[j] + 2 * k3r[j] + k4r[j])); im = im.map((y, j) => y + dt / 6 * (k1i[j] + 2 * k2i[j] + 2 * k3i[j] + k4i[j]));
+      }
+      for (let x = 0; x < n; x++) out[x] = re[x] ** 2 + im[x] ** 2; return out;
+    }
+    function classical(t) {
+      const n = 2 * L + 1; let p = new Float64Array(n); p[L] = 1;
+      for (let s = 0; s < t; s++) { const q = new Float64Array(n); for (let x = 1; x < n - 1; x++) { q[x - 1] += p[x] / 2; q[x + 1] += p[x] / 2; } p = q; }
+      return Array.from(p);
+    }
+    const sd = (p) => { let m = 0, m2 = 0; p.forEach((v, i) => { m += v * (i - L); m2 += v * (i - L) ** 2; }); return Math.sqrt(Math.max(0, m2 - m * m)); };
+    let cache = {};
+    function draw() {
+      const t = +b.querySelector(".qw-t").value, kind = b.querySelector(".qw-kind").value, coin = b.querySelector(".qw-coin").value;
+      b.querySelector(".qw-tv").textContent = t; b.querySelector(".qw-coin").disabled = kind !== "dt";
+      const key = kind + coin + t; const q = cache[key] || (cache[key] = kind === "dt" ? dtqw(t, coin) : ctqw(t)); const c = classical(t);
+      // classical walk lives on even/odd sites only; smooth over pairs for display
+      const cs = c.map((v, i) => (i > 0 && i < c.length - 1 ? (c[i - 1] + 2 * v + c[i + 1]) / 4 : v));
+      const qs = kind === "dt" ? q.map((v, i) => (i > 0 && i < q.length - 1 ? (q[i - 1] + 2 * v + q[i + 1]) / 4 : v)) : q;
+      const X = ctx, W = 640, H = 240, n = 2 * L + 1, ymax = Math.max(0.02, ...qs, ...cs) * 1.1;
+      X.clearRect(0, 0, W, H); X.strokeStyle = css("--muted"); X.beginPath(); X.moveTo(20, H - 22); X.lineTo(W - 10, H - 22); X.moveTo(20 + (W - 30) / 2, H - 22); X.lineTo(20 + (W - 30) / 2, 8); X.stroke();
+      const px = (i) => 20 + (i / (n - 1)) * (W - 30), py = (v) => H - 22 - (v / ymax) * (H - 40);
+      const line = (arr, col, wid) => { X.strokeStyle = col; X.lineWidth = wid; X.beginPath(); arr.forEach((v, i) => (i ? X.lineTo(px(i), py(v)) : X.moveTo(px(i), py(v)))); X.stroke(); X.lineWidth = 1; };
+      X.fillStyle = "rgba(90,90,90,0.18)"; X.beginPath(); X.moveTo(px(0), py(0)); cs.forEach((v, i) => X.lineTo(px(i), py(v))); X.lineTo(px(n - 1), py(0)); X.fill();
+      line(cs, css("--muted"), 1.5); line(qs, "#e2552e", 2);
+      X.fillStyle = css("--ink"); X.font = "11px system-ui";
+      [-100, -50, 0, 50, 100].forEach((x) => X.fillText(String(x), px(x + L) - 8, H - 8));
+      X.fillStyle = "#e2552e"; X.fillText("quantum", W - 80, 20); X.fillStyle = css("--muted"); X.fillText("classical", W - 80, 36);
+      const sq = sd(q), sc = sd(c);
+      b.querySelector(".qw-read").innerHTML = `t = <b>${t}</b> · spread σ<sub>quantum</sub> = <b>${sq.toFixed(1)}</b> (${t ? (sq / t).toFixed(3) : "–"}·t) · σ<sub>classical</sub> = <b>${sc.toFixed(1)}</b> (= √t = ${Math.sqrt(t).toFixed(1)}) · ` + (kind === "dt" ? `the Hadamard walk's σ/t tends to √(1 − 1/√2) ≈ 0.541.` : `the continuous-time walk's σ/t (t in units of 2× the hopping time) tends to 1/√2 ≈ 0.707: amplitudes are Bessel functions i<sup>x</sup>J<sub>x</sub>(t).`) + ` Displayed curves average neighbouring sites (parity effect).`;
+    }
+    let timer = null;
+    b.querySelector(".qw-play").onclick = () => { if (timer) { clearInterval(timer); timer = null; return; } const s = b.querySelector(".qw-t"); s.value = 0; timer = setInterval(() => { s.value = +s.value + 1; draw(); if (+s.value >= 100) { clearInterval(timer); timer = null; } }, 60); };
+    ["qw-t", "qw-kind", "qw-coin"].forEach((c) => b.querySelector("." + c).addEventListener("input", draw));
+    document.addEventListener("cu-theme", draw); draw();
+  };
 })();
