@@ -237,6 +237,20 @@
    "solution": "import numpy as np\nfrom qc import ket, expect\n\ndef mermin_win_probability():\n    ghz = (ket(\"000\") + ket(\"111\")) / np.sqrt(2)\n    total = 0.0\n    for x, y, z in [(0, 0, 0), (0, 1, 1), (1, 0, 1), (1, 1, 0)]:\n        P = \"\".join(\"Y\" if bit else \"X\" for bit in (x, y, z))\n        p_even = (1 + expect(ghz, P)) / 2          # probability that a ^ b ^ c = 0\n        want_odd = x | y | z\n        total += (1 - p_even) if want_odd else p_even\n    return total / 4",
    "starter": "def mermin_win_probability():\n    return 0.75",
    "tests": "check(abs(mermin_win_probability() - 1) < 1e-12, \"the GHZ strategy wins every round\")"
+  },
+  {
+   "id": "12-quantum-cryptography-ex1",
+   "title": "Sifting",
+   "solution": "def sift(alice_bits, alice_bases, bob_bases, bob_bits):\n    keep = [i for i in range(len(alice_bits)) if alice_bases[i] == bob_bases[i]]\n    return [alice_bits[i] for i in keep], [bob_bits[i] for i in keep]",
+   "starter": "def sift(alice_bits, alice_bases, bob_bases, bob_bits):\n    return list(alice_bits), list(bob_bits)",
+   "tests": "a_bits  = [0, 1, 1, 0, 1, 0, 0, 1]\na_bases = [\"Z\", \"X\", \"X\", \"Z\", \"Z\", \"X\", \"Z\", \"X\"]\nb_bases = [\"Z\", \"Z\", \"X\", \"X\", \"Z\", \"X\", \"Z\", \"Z\"]\nb_bits  = [0, 0, 1, 1, 1, 0, 1, 0]\nka, kb = sift(a_bits, a_bases, b_bases, b_bits)\ncheck(ka == [0, 1, 1, 0, 0], \"Alice keeps the rounds 0, 2, 4, 5, 6\")\ncheck(kb == [0, 1, 1, 0, 1], \"Bob keeps the same rounds; round 6 is an error\")\ncheck(sift([], [], [], []) == ([], []), \"empty input\")"
+  },
+  {
+   "id": "12-quantum-cryptography-ex2",
+   "title": "The key rate and its threshold",
+   "solution": "import math\n\ndef binary_entropy(p):\n    if p <= 0 or p >= 1:\n        return 0.0\n    return -p * math.log2(p) - (1 - p) * math.log2(1 - p)\n\ndef key_rate(Q):\n    return max(0.0, 1 - 2 * binary_entropy(Q))\n\ndef threshold():\n    lo, hi = 0.0, 0.5\n    while hi - lo > 1e-9:\n        mid = (lo + hi) / 2\n        if 1 - 2 * binary_entropy(mid) > 0:\n            lo = mid\n        else:\n            hi = mid\n    return (lo + hi) / 2",
+   "starter": "import math\n\ndef binary_entropy(p):\n    return 0.0\n\ndef key_rate(Q):\n    return 1.0\n\ndef threshold():\n    return 0.25",
+   "tests": "check(abs(binary_entropy(0.5) - 1) < 1e-12, \"h(1/2) = 1 bit\")\ncheck(binary_entropy(0) == 0 and binary_entropy(1) == 0, \"h(0) = h(1) = 0\")\ncheck(abs(key_rate(0.0) - 1) < 1e-12, \"no errors: every sifted bit is secret\")\ncheck(key_rate(0.25) == 0, \"full intercept-resend (25 %): no key\")\ncheck(abs(threshold() - 0.110028) < 1e-5, \"the threshold is about 11.0 %\")\ncheck(abs(key_rate(0.05) - (1 - 2 * binary_entropy(0.05))) < 1e-12, \"Q = 5 % gives r = 0.427\")"
   }
  ],
  "challenges": [
@@ -548,6 +562,16 @@
    "max": 5,
    "locked": "h q[0]; cx q[0],q[1]; cx q[1],q[2];",
    "solution": "h q[0];\nsdg q[1];\nh q[1];\nsdg q[2];\nh q[2];",
+   "coupling": ""
+  },
+  {
+   "id": "12-quantum-cryptography-ch1",
+   "n": 1,
+   "target": "state:[[0.9238795325112867,0],[0.3826834323650898,0]]",
+   "gates": "ry,h,s",
+   "max": 1,
+   "locked": "",
+   "solution": "ry(pi/4) q[0];",
    "coupling": ""
   }
  ]

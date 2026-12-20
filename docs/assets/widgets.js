@@ -550,4 +550,43 @@
     };
     draw();
   };
+
+  /* ------------------------------------------------------------ BB84 with an eavesdropper */
+  W.bb84 = function (el) {
+    const b = head(el, "BB84 with an eavesdropper",
+      "Alice sends random bits in random bases (Z: |0⟩,|1⟩ or X: |+⟩,|−⟩). Eve intercepts a fraction of the qubits, measures each in a random basis and resends what she saw. Bob measures in random bases. They keep the rounds where their bases match, then sacrifice some of those bits to estimate the error rate.");
+    b.innerHTML = `<div class="w-row">qubits sent <select class="bb-n"><option>200</option><option selected>2000</option><option>20000</option></select>
+      Eve intercepts <input type="range" class="bb-e" min="0" max="1" step="0.05" value="0"> <span class="bb-ev"></span>
+      channel noise <input type="range" class="bb-q" min="0" max="0.15" step="0.005" value="0.01"> <span class="bb-qv"></span></div>
+      <div class="w-row"><button class="btn small bb-go">Run the protocol</button></div><div class="bb-out"></div>`;
+    const h = (p) => (p <= 0 || p >= 1 ? 0 : -p * Math.log2(p) - (1 - p) * Math.log2(1 - p));
+    const sync = () => { b.querySelector(".bb-ev").textContent = Math.round(100 * b.querySelector(".bb-e").value) + " %"; b.querySelector(".bb-qv").textContent = (100 * b.querySelector(".bb-q").value).toFixed(1) + " %"; };
+    function run() {
+      const N = +b.querySelector(".bb-n").value, fe = +b.querySelector(".bb-e").value, noise = +b.querySelector(".bb-q").value, R = Math.random;
+      const rows = []; let sifted = 0, errs = 0, eveKnows = 0;
+      for (let i = 0; i < N; i++) {
+        const ab = R() < 0.5 ? 1 : 0, aB = R() < 0.5 ? "X" : "Z";
+        let bit = ab, basis = aB, eve = "", eveBit = null;
+        if (R() < fe) { // intercept-resend
+          const eB = R() < 0.5 ? "X" : "Z";
+          eveBit = eB === basis ? bit : (R() < 0.5 ? 1 : 0);
+          bit = eveBit; basis = eB; eve = eB;
+        }
+        if (R() < noise) bit ^= 1;  // depolarising-like bit error in the travelling basis
+        const bB = R() < 0.5 ? "X" : "Z";
+        const bb = bB === basis ? bit : (R() < 0.5 ? 1 : 0);
+        const keep = bB === aB;
+        if (keep) { sifted++; if (bb !== ab) errs++; if (eveBit !== null && eveBit === ab) eveKnows++; }
+        if (rows.length < 16) rows.push(`<tr class="${keep ? "" : "muted"}"><td>${ab}</td><td>${aB}</td><td>${eve || "–"}</td><td>${bB}</td><td>${bb}</td><td>${keep ? (bb === ab ? "✓ kept" : "<b class='w-bad'>✗ error</b>") : "discarded"}</td></tr>`);
+      }
+      const Q = sifted ? errs / sifted : 0, rate = Math.max(0, 1 - 2 * h(Q));
+      b.querySelector(".bb-out").innerHTML = `<table class="w-table"><tr><th>Alice bit</th><th>Alice basis</th><th>Eve basis</th><th>Bob basis</th><th>Bob bit</th><th>result</th></tr>${rows.join("")}</table>
+        <p>${N} sent → <b>${sifted}</b> sifted (bases matched, ≈ 50 %). Errors in the sifted key: ${errs}, so the quantum bit error rate is <b>QBER = ${(100 * Q).toFixed(2)} %</b>.
+        Eve intercepted ${Math.round(fe * 100)} %, which alone causes ≈ ${(25 * fe).toFixed(1)} % errors.</p>
+        <p>Secret-key fraction after error correction and privacy amplification (Shor–Preskill): r = 1 − 2h(QBER) = <b>${rate.toFixed(3)}</b> → about <b>${Math.floor(rate * sifted)}</b> secret bits.
+        <span class="${rate > 0 ? "w-ok" : "w-bad"}">${rate > 0 ? "Secure key possible." : "QBER above 11 %: abort, no secure key."}</span></p>`;
+    }
+    b.querySelectorAll("input").forEach((x) => x.addEventListener("input", sync));
+    b.querySelector(".bb-go").onclick = run; sync(); run();
+  };
 })();
