@@ -328,6 +328,20 @@
    "solution": "def convergents(num, den):\n    out = []\n    h0, h1, k0, k1 = 0, 1, 1, 0\n    while den:\n        q = num // den\n        num, den = den, num - q * den\n        h0, h1 = h1, q * h1 + h0\n        k0, k1 = k1, q * k1 + k0\n        out.append((h1, k1))\n    return out\n\ndef recover_order(m, t, a, N):\n    for p, q in convergents(m, 2 ** t):\n        if 0 < q < N and pow(a, q, N) == 1:\n            return q\n    return None",
    "starter": "def convergents(num, den):\n    return []\n\ndef recover_order(m, t, a, N):\n    return None",
    "tests": "from fractions import Fraction\ncheck(convergents(384, 512) == [(0, 1), (1, 1), (3, 4)], \"384/512 = 3/4 has convergents 0, 1, 3/4\")\ncheck(convergents(649, 200)[-1] == (649, 200), \"the last convergent is the fraction itself (in lowest terms)\")\ncheck(all(Fraction(p, q) for p, q in convergents(355, 113)), \"convergents of 355/113 are valid fractions\")\ncheck(recover_order(384, 9, 7, 15) == 4, \"N = 15: m = 384, t = 9 gives r = 4\")\ncheck(recover_order(1707, 11, 2, 21) == 6, \"N = 21, a = 2: m = 1707 = 2048 * 5/6 (rounded) gives r = 6\")\ncheck(recover_order(0, 9, 7, 15) is None, \"m = 0 (s = 0) reveals nothing\")"
+  },
+  {
+   "id": "17-grover-amplitude-amplification-ex2",
+   "title": "The optimal number of iterations",
+   "solution": "import math\n\ndef success(N, M, k):\n    theta = math.asin(math.sqrt(M / N))\n    return math.sin((2 * k + 1) * theta) ** 2\n\ndef optimal_iterations(N, M):\n    theta = math.asin(math.sqrt(M / N))\n    x = math.pi / (4 * theta) - 0.5\n    cands = {max(0, math.floor(x)), max(0, math.ceil(x))}\n    return max(cands, key=lambda k: success(N, M, k))",
+   "starter": "import math\n\ndef success(N, M, k):\n    return 0.0\n\ndef optimal_iterations(N, M):\n    return 0",
+   "tests": "import math\ncheck(optimal_iterations(4, 1) == 1 and abs(success(4, 1, 1) - 1) < 1e-12, \"N = 4, M = 1: one iteration, certain success\")\ncheck(optimal_iterations(2 ** 20, 1) == 804, \"N = 2^20, M = 1: 804 iterations\")\ncheck(success(2 ** 20, 1, 804) > 0.999, \"success probability above 0.999\")\ncheck(optimal_iterations(1024, 256) == 1, \"a quarter of the items marked: one iteration\")\ncheck(optimal_iterations(8, 4) == 0, \"half the items marked: don't iterate (guess directly)\")\ncheck(all(success(1000, M, optimal_iterations(1000, M)) >= 0.5 for M in range(1, 1000)), \"the chosen k always succeeds with probability at least 1/2\")"
+  },
+  {
+   "id": "17-grover-amplitude-amplification-ex3",
+   "title": "Amplitude estimation's quadratic advantage",
+   "solution": "import numpy as np\n\ndef qpe_probs(phi, t):\n    M = 2 ** t; k = np.arange(M); m = np.arange(M)[:, None]\n    return np.abs(np.exp(2j * np.pi * k * (phi - m / M)).sum(axis=1) / M) ** 2\n\ndef mc_error(p, T, trials, rng):\n    est = rng.binomial(T, p, size=trials) / T\n    return float(np.mean(np.abs(est - p)))\n\ndef ae_error(p, t, trials, rng):\n    theta = np.arcsin(np.sqrt(p))\n    errs = []\n    P_plus, P_minus = qpe_probs(theta / np.pi, t), qpe_probs((-theta / np.pi) % 1, t)\n    for _ in range(trials):\n        P = P_plus if rng.random() < 0.5 else P_minus\n        m = rng.choice(2 ** t, p=P / P.sum())\n        errs.append(abs(np.sin(np.pi * m / 2 ** t) ** 2 - p))\n    return float(np.mean(errs))",
+   "starter": "import numpy as np\n\ndef mc_error(p, T, trials, rng):\n    return 1.0\n\ndef ae_error(p, t, trials, rng):\n    return 1.0",
+   "tests": "import numpy as np\nrng = np.random.default_rng(0)\nmc = [mc_error(0.3, 2 ** t, 2000, rng) for t in (6, 10)]\nae = [ae_error(0.3, t, 400, rng) for t in (6, 10)]\ncheck(mc[0] / mc[1] > 2.5 and mc[0] / mc[1] < 6, \"Monte Carlo: 16x more samples gives about 4x smaller error (1/sqrt T)\")\ncheck(ae[0] / ae[1] > 8, \"amplitude estimation: 16x more queries gives more than 8x smaller error (about 1/T)\")\ncheck(ae[1] < mc[1], \"with 1024 queries, amplitude estimation beats Monte Carlo\")"
   }
  ],
  "challenges": [
@@ -729,6 +743,16 @@
    "max": 7,
    "locked": "",
    "solution": "swap q[2],q[3];\nswap q[1],q[2];\nswap q[0],q[1];\nx q[0];\nx q[1];\nx q[2];\nx q[3];",
+   "coupling": ""
+  },
+  {
+   "id": "17-grover-amplitude-amplification-ch1",
+   "n": 2,
+   "target": "state:|01>",
+   "gates": "h,x,cz",
+   "max": 15,
+   "locked": "",
+   "solution": "h q[0];\nh q[1];\nx q[0];\ncz q[0],q[1];\nx q[0];\nh q[0];\nh q[1];\nx q[0];\nx q[1];\ncz q[0],q[1];\nx q[0];\nx q[1];\nh q[0];\nh q[1];",
    "coupling": ""
   }
  ]

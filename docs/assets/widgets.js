@@ -731,4 +731,44 @@
     b.querySelector(".sh-n").addEventListener("change", setup); b.querySelector(".sh-a").addEventListener("change", () => { runs = []; draw(); });
     setup();
   };
+
+  /* ------------------------------------------------------------ Grover's search, iteration by iteration */
+  W.grover = function (el) {
+    const b = head(el, "Grover's search, one iteration at a time",
+      "N items, M of them marked (red). Each iteration flips the sign of the marked amplitudes (oracle), then reflects every amplitude about the mean (diffusion). In the plane of 'good' and 'bad' states, each iteration rotates the state by 2θ, where sin θ = √(M/N).");
+    b.innerHTML = `<div class="w-row">qubits n <select class="gr-n"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select> marked M <input type="number" class="gr-m" min="1" max="16" value="1" style="width:4em">
+      <button class="btn small gr-o">Oracle</button><button class="btn small gr-d">Diffusion</button><button class="btn small ghost gr-g">Full iteration</button><button class="btn small ghost gr-r">Reset</button></div>
+      <div class="w-grid2"><div class="gr-bars"></div><div class="gr-cv"></div></div><div class="gr-read w-read"></div>`;
+    let amps = [], k = 0, half = false, N = 16, M = 1, marked = new Set();
+    const cv = canvas(b.querySelector(".gr-cv"), 280, 280), ctx = cv.ctx;
+    function reset() {
+      N = 1 << +b.querySelector(".gr-n").value; M = Math.max(1, Math.min(N - 1, +b.querySelector(".gr-m").value || 1));
+      marked = new Set(); const step = N / M; for (let i = 0; i < M; i++) marked.add(Math.floor(i * step + step / 3) % N);
+      amps = new Array(N).fill(1 / Math.sqrt(N)); k = 0; half = false; draw();
+    }
+    const oracle = () => { amps = amps.map((a, i) => (marked.has(i) ? -a : a)); half = true; draw(); };
+    const diffusion = () => { const mean = amps.reduce((x, y) => x + y, 0) / N; amps = amps.map((a) => 2 * mean - a); if (half) k++; half = false; draw(); };
+    function draw() {
+      const mean = amps.reduce((x, y) => x + y, 0) / N, max = Math.max(...amps.map(Math.abs), 1e-9);
+      const W = Math.min(18, Math.floor(440 / N)), H = 70;
+      let svg = `<svg viewBox="0 0 ${N * (W + 2) + 10} ${2 * H + 20}" style="width:100%;max-width:460px"><line x1="0" x2="${N * (W + 2) + 10}" y1="${H + 10}" y2="${H + 10}" stroke="var(--muted)"/>`;
+      amps.forEach((a, i) => { const h = (a / max) * H; svg += `<rect x="${5 + i * (W + 2)}" y="${h >= 0 ? H + 10 - h : H + 10}" width="${W}" height="${Math.abs(h)}" fill="${marked.has(i) ? "#e2552e" : "var(--accent)"}"/>`; });
+      const my = H + 10 - (mean / max) * H; svg += `<line x1="0" x2="${N * (W + 2) + 10}" y1="${my}" y2="${my}" stroke="#d6a21a" stroke-dasharray="4 3"/><text x="4" y="${my - 3}" font-size="10" fill="#d6a21a">mean</text></svg>`;
+      b.querySelector(".gr-bars").innerHTML = svg;
+      const th = Math.asin(Math.sqrt(M / N)), good = Math.sqrt([...marked].reduce((x, i) => x + amps[i] ** 2, 0)) * Math.sign(amps[[...marked][0]] || 1);
+      const bad = Math.sqrt(amps.reduce((x, a, i) => x + (marked.has(i) ? 0 : a * a), 0)) * Math.sign(amps.find((a, i) => !marked.has(i)) || 1);
+      const c = ctx; c.clearRect(0, 0, 280, 280); const O = [40, 240], R = 190;
+      c.strokeStyle = css("--line"); c.beginPath(); c.arc(O[0], O[1], R, -PI / 2, 0); c.stroke();
+      c.strokeStyle = css("--muted"); c.beginPath(); c.moveTo(O[0], O[1]); c.lineTo(O[0] + R + 10, O[1]); c.moveTo(O[0], O[1]); c.lineTo(O[0], O[1] - R - 10); c.stroke();
+      c.fillStyle = css("--ink"); c.font = "12px system-ui"; c.fillText("|bad⟩", O[0] + R - 10, O[1] + 16); c.fillText("|good⟩", O[0] + 4, O[1] - R - 12);
+      c.strokeStyle = "#e2552e"; c.lineWidth = 2.5; c.beginPath(); c.moveTo(O[0], O[1]); c.lineTo(O[0] + bad * R, O[1] - good * R); c.stroke(); c.lineWidth = 1;
+      c.strokeStyle = "#d6a21a"; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(O[0], O[1]); c.lineTo(O[0] + Math.cos(th) * R, O[1] - Math.sin(th) * R); c.stroke(); c.setLineDash([]);
+      c.fillStyle = "#d6a21a"; c.fillText("start |s⟩ at angle θ", O[0] + Math.cos(th) * R - 70, O[1] - Math.sin(th) * R - 6);
+      const p = [...marked].reduce((x, i) => x + amps[i] ** 2, 0), kopt = Math.max(0, Math.round(PI / (4 * th) - 0.5));
+      b.querySelector(".gr-read").innerHTML = `iterations done: <b>${k}</b>${half ? " (oracle applied, diffusion pending)" : ""} · probability of measuring a marked item: <b>${(100 * p).toFixed(1)} %</b> · θ = ${(th * 180 / PI).toFixed(2)}° · optimal number of iterations ≈ π/(4θ) − ½ → <b>${kopt}</b> (success ${(100 * Math.sin((2 * kopt + 1) * th) ** 2).toFixed(1)} %). Classical search needs about N/(M+1) = ${(N / (M + 1)).toFixed(1)} tries on average.`;
+    }
+    b.querySelector(".gr-o").onclick = oracle; b.querySelector(".gr-d").onclick = diffusion; b.querySelector(".gr-g").onclick = () => { oracle(); diffusion(); };
+    b.querySelector(".gr-r").onclick = reset; b.querySelector(".gr-n").addEventListener("change", reset); b.querySelector(".gr-m").addEventListener("change", reset);
+    document.addEventListener("cu-theme", draw); reset();
+  };
 })();
