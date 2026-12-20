@@ -4,6 +4,8 @@
 
 **🌐 Website: <https://gokaran-shukla.github.io/quantum-computing-course/>**
 
+**34 modules · 122 quizzes · 87 auto-graded Python exercises · 54 auto-graded circuit challenges · 54 interactive simulations · 34 research-style projects with full solutions**, plus a [cheat sheet](https://gokaran-shukla.github.io/quantum-computing-course/cheatsheet.html), a Quantum Lab and a Practice Arena.
+
 Every module combines full mathematical derivations with things you can touch:
 
 - a **drag-and-drop circuit composer** that shows the state vector (amplitudes and phases), probabilities, simulated measurement shots, per-qubit **Bloch spheres**, the circuit's unitary matrix, and the circuit as OpenQASM, Python or Qiskit, with an optional noise model;
@@ -29,7 +31,7 @@ Every module combines full mathematical derivations with things you can touch:
 ## Run it locally
 
 ```bash
-pip install markdown pygments numpy
+pip install markdown pygments numpy scipy matplotlib networkx scikit-learn
 cd tools && npm install && cd ..     # KaTeX, used to render the mathematics at build time
 python3 tools/build.py               # writes the website to docs/
 python3 -m http.server -d docs 8000  # open http://localhost:8000
@@ -42,6 +44,8 @@ every circuit challenge's solution meets its target, and the JavaScript simulato
 python3 tools/check.py
 python3 tools/test_sim.py
 ```
+
+A browser self-test, `selftest.html` on the website (add `?only=07` for one module), runs every exercise in the page's own Python.
 
 The exercises also work offline: put `assets/qc.py` and `assets/harness.py` next to your code and run the tests shown under each exercise.
 

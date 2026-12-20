@@ -587,6 +587,27 @@
    "solution": "def apply_h(S, q):\n    for g in S:\n        x, z = g[0], g[1]\n        g[2] ^= x[q] & z[q]                      # H Y H = -Y\n        x[q], z[q] = z[q], x[q]                  # X <-> Z\n\ndef apply_s(S, q):\n    for g in S:\n        x, z = g[0], g[1]\n        g[2] ^= x[q] & z[q]                      # S Y S^dag = -X\n        z[q] ^= x[q]                             # X -> Y, Y -> -X\n\ndef apply_cx(S, c, t):\n    for g in S:\n        x, z = g[0], g[1]\n        g[2] ^= x[c] & z[t] & (x[t] ^ z[c] ^ 1)\n        x[t] ^= x[c]                             # X on control spreads to target\n        z[c] ^= z[t]                             # Z on target spreads to control\n\ndef stabilizers_of(n, gates):\n    S = [[[0] * n, [1 if i == j else 0 for j in range(n)], 0] for i in range(n)]   # Z_i\n    for g in gates:\n        {\"h\": apply_h, \"s\": apply_s, \"cx\": apply_cx}[g[0]](S, *g[1:])\n    out = []\n    for x, z, r in S:\n        p = \"\".join(\"I\" if not a and not b else \"X\" if a and not b else \"Z\" if b and not a else \"Y\" for a, b in zip(x, z))\n        out.append((\"-\" if r else \"+\") + p)\n    return out",
    "starter": "def apply_h(S, q): pass\ndef apply_s(S, q): pass\ndef apply_cx(S, c, t): pass\n\ndef stabilizers_of(n, gates):\n    return []",
    "tests": "import numpy as np\nfrom functools import reduce\nghz = stabilizers_of(3, [(\"h\", 0), (\"cx\", 0, 1), (\"cx\", 1, 2)])\ncheck(ghz == [\"+XXX\", \"+ZZI\", \"+IZZ\"], f\"GHZ stabilizers: {ghz}\")\ncheck(stabilizers_of(1, [(\"h\", 0), (\"s\", 0)]) == [\"+Y\"], \"S H |0> = |+i>, stabilised by +Y\")\ncheck(stabilizers_of(1, [(\"h\", 0), (\"s\", 0), (\"s\", 0)]) == [\"-X\"], \"S S H |0> = |->, stabilised by -X\")\n# check against state vectors on a random Clifford circuit\nP = {\"I\": np.eye(2), \"X\": np.array([[0, 1], [1, 0]]), \"Y\": np.array([[0, -1j], [1j, 0]]), \"Z\": np.diag([1, -1])}\nG = {\"h\": np.array([[1, 1], [1, -1]]) / np.sqrt(2), \"s\": np.diag([1, 1j])}\nrng = np.random.default_rng(1); n = 4; gates = []; psi = np.zeros(16, complex); psi[0] = 1\ndef op(U, q): return reduce(np.kron, [U if i == q else np.eye(2) for i in range(n)])\ndef cx(c, t):\n    M = np.zeros((16, 16))\n    for b in range(16):\n        bits = [(b >> (n - 1 - i)) & 1 for i in range(n)]\n        if bits[c]: bits[t] ^= 1\n        M[sum(v << (n - 1 - i) for i, v in enumerate(bits)), b] = 1\n    return M\nfor _ in range(25):\n    k = rng.integers(3)\n    if k < 2:\n        q = int(rng.integers(n)); gates.append(([\"h\", \"s\"][k], q)); psi = op(G[[\"h\", \"s\"][k]], q) @ psi\n    else:\n        c, t = rng.choice(n, 2, replace=False); gates.append((\"cx\", int(c), int(t))); psi = cx(int(c), int(t)) @ psi\nok = all(np.allclose(reduce(np.kron, [P[ch] for ch in s[1:]]) @ psi * (1 if s[0] == \"+\" else -1), psi) for s in stabilizers_of(n, gates))\ncheck(ok, \"every generator stabilises the state vector of a random 25-gate Clifford circuit\")"
+  },
+  {
+   "id": "34-toolchains-capstone-ex1",
+   "title": "Convert between qubit-ordering conventions",
+   "solution": "import numpy as np\n\ndef reverse_qubits(psi, n):\n    return np.asarray(psi).reshape([2] * n).transpose(list(range(n))[::-1]).reshape(-1)\n\ndef reverse_counts(counts):\n    return {k[::-1]: v for k, v in counts.items()}",
+   "starter": "import numpy as np\n\ndef reverse_qubits(psi, n):\n    return psi\n\ndef reverse_counts(counts):\n    return counts",
+   "tests": "import numpy as np\nfrom qc import Circuit\nc = Circuit(3); c.x(0)                     # this course: |100>, index 4\npsi = c.state()\ncheck(np.argmax(np.abs(psi)) == 4, \"course convention: X on qubit 0 gives index 4\")\ncheck(np.argmax(np.abs(reverse_qubits(psi, 3))) == 1, \"Qiskit convention: the same state has index 1\")\nrng = np.random.default_rng(0); v = rng.normal(size=16)\ncheck(np.allclose(reverse_qubits(reverse_qubits(v, 4), 4), v), \"reversing twice is the identity\")\ncheck(reverse_counts({\"001\": 7, \"110\": 3}) == {\"100\": 7, \"011\": 3}, \"counts keys are reversed\")"
+  },
+  {
+   "id": "34-toolchains-capstone-ex3",
+   "title": "The cost of routing on a line",
+   "solution": "def line_routing_cnots(gates):\n    total = 0\n    for c, t in gates:\n        k = abs(c - t)\n        total += 1 + 2 * 3 * (k - 1)          # the CNOT, plus k - 1 SWAPs there and back\n    return total",
+   "starter": "def line_routing_cnots(gates):\n    return len(gates)",
+   "tests": "check(line_routing_cnots([(0, 1), (2, 3)]) == 2, \"neighbours need no routing\")\ncheck(line_routing_cnots([(0, 2)]) == 7, \"distance 2: one SWAP there and back, 6 + 1\")\nqft_pairs = [(i, j) for i in range(8) for j in range(i + 1, 8)]\ncheck(line_routing_cnots(qft_pairs) == 28 + 6 * sum(j - i - 1 for i, j in qft_pairs), \"all pairs of 8 qubits\")\ncheck(line_routing_cnots(qft_pairs) > 10 * len(qft_pairs), \"all-to-all interactions on a line cost more than 10 times as many CNOTs\")"
+  },
+  {
+   "id": "34-toolchains-capstone-ex4",
+   "title": "A minimal resource estimator",
+   "solution": "def estimate(logical_qubits, toffolis, p=1e-3, factories=4, target=0.01, cycle=1e-6):\n    if p >= 0.01:\n        return None\n    d = 3\n    while True:\n        cycles = toffolis / factories * d\n        failure = 1.5 * logical_qubits * cycles * 0.1 * (p / 0.01) ** ((d + 1) / 2)\n        if failure <= target:\n            break\n        d += 2\n    physical = int(1.5 * 2 * d * d * logical_qubits + 8 * d * d * factories)\n    return d, physical, cycles * cycle",
+   "starter": "def estimate(logical_qubits, toffolis, p=1e-3, factories=4, target=0.01, cycle=1e-6):\n    return 3, 0, 0.0",
+   "tests": "d, phys, secs = estimate(100, 1e8)\ncheck(d % 2 == 1 and d >= 3, \"odd distance\")\ncheck(estimate(100, 1e8, p=5e-4)[0] < d, \"better hardware needs a smaller code\")\ncheck(estimate(100, 1e8, factories=8)[2] < secs, \"more factories, shorter run\")\ncheck(estimate(1400, 6.5e9, factories=6)[0] == 29, \"RSA-scale problem at p = 0.1 %: d = 29 in this model\")\ncheck(estimate(10, 1e6, p=0.02) is None, \"above threshold\")"
   }
  ],
  "challenges": [
@@ -1119,6 +1140,16 @@
    "locked": "",
    "solution": "ry(pi/2) q[0];\nrxx(pi/2) q[0],q[1];\nrx(-pi/2) q[0];\nrx(-pi/2) q[1];\nry(-pi/2) q[0];",
    "coupling": ""
+  },
+  {
+   "id": "34-toolchains-capstone-ch1",
+   "n": 4,
+   "target": "state:|0000>+|1111>",
+   "gates": "h,cx",
+   "max": 4,
+   "locked": "",
+   "solution": "h q[0];\ncx q[0],q[1];\ncx q[1],q[2];\ncx q[2],q[3];",
+   "coupling": "0-1,1-2,2-3"
   }
  ]
 }

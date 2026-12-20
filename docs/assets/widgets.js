@@ -1571,4 +1571,27 @@
     }
     b.querySelectorAll("input,select").forEach((x) => x.addEventListener("input", draw)); draw();
   };
+  W.resources = function (el) {
+    const b = head(el, "Fault-tolerant resource estimator (surface code, back of the envelope)",
+      "Enter an algorithm's logical requirements and the hardware's physical parameters. The estimator picks the smallest surface-code distance d that keeps the total failure probability below the target, using ε_d = 0.1 (p/p_th)^((d+1)/2) per logical qubit per cycle with p_th = 1 %, one Toffoli per magic-state factory per d cycles, and a routing overhead of 50 %. Real estimators (Azure, Qualtran, Gidney's spreadsheets) model far more, but the scaling is the same.");
+    const presets = { custom: null, femoco: [2200, 4e9, "FeMoco (THC, Lee et al. 2021): ~2200 logical qubits, ~4×10⁹ Toffolis"], rsa: [1400, 6.5e9, "RSA-2048 (Gidney 2025): ~1400 logical qubits, ~6.5×10⁹ Toffolis"], hubbard: [300, 1e8, "2D Hubbard 10×10 energy: ~300 logical qubits, ~10⁸ Toffolis (order of magnitude)"] };
+    b.innerHTML = `<div class="w-row">preset <select class="rs-pre">${Object.entries(presets).map(([k, v]) => `<option value="${k}"${k === "rsa" ? " selected" : ""}>${k === "custom" ? "custom" : v[2].split(":")[0]}</option>`).join("")}</select></div>
+      <div class="w-row">logical qubits <input type="number" class="rs-q" value="1400" style="width:6em"> Toffoli count <input type="number" class="rs-t" value="6500000000" style="width:9em">
+      physical error p <select class="rs-p"><option>0.0001</option><option selected>0.001</option><option>0.002</option><option>0.005</option></select>
+      cycle time (μs) <input type="number" class="rs-c" value="1" step="0.1" style="width:4em"> factories <input type="number" class="rs-f" value="6" style="width:4em"> target failure <select class="rs-e"><option>0.1</option><option selected>0.01</option><option>0.001</option></select></div>
+      <div class="rs-out"></div><div class="rs-read w-read"></div>`;
+    const v = (c) => +b.querySelector(c).value;
+    function draw() {
+      const Q = v(".rs-q"), T = v(".rs-t"), p = v(".rs-p"), cyc = v(".rs-c") * 1e-6, F = Math.max(1, v(".rs-f")), target = v(".rs-e");
+      if (p >= 0.01) { b.querySelector(".rs-out").innerHTML = "Above threshold: no code distance helps."; return; }
+      let d = 3, cycles, perr, guard = 0;
+      while (guard++ < 200) { cycles = (T / F) * d; perr = Q * 1.5 * cycles * 0.1 * Math.pow(p / 0.01, (d + 1) / 2); if (perr <= target) break; d += 2; }
+      const dataQ = Math.round(Q * 1.5 * 2 * d * d), factQ = Math.round(F * 4 * 2 * d * d), total = dataQ + factQ, secs = cycles * cyc;
+      const fmtT = (s2) => s2 < 120 ? s2.toFixed(0) + " s" : s2 < 7200 ? (s2 / 60).toFixed(0) + " min" : s2 < 172800 ? (s2 / 3600).toFixed(1) + " h" : (s2 / 86400).toFixed(1) + " days";
+      b.querySelector(".rs-out").innerHTML = `<table class="w-table" style="display:table"><tr><td>code distance d</td><td><b>${d}</b></td></tr><tr><td>physical qubits for data and routing (1.5 × 2d² per logical qubit)</td><td>${dataQ.toLocaleString()}</td></tr><tr><td>physical qubits for ${F} magic-state factories (≈ 8d² each)</td><td>${factQ.toLocaleString()}</td></tr><tr><td><b>total physical qubits</b></td><td><b>${total.toLocaleString()}</b></td></tr><tr><td>surface-code cycles</td><td>${cycles.toExponential(2)}</td></tr><tr><td><b>run time</b></td><td><b>${fmtT(secs)}</b></td></tr><tr><td>estimated total logical failure probability</td><td>${perr.toExponential(1)}</td></tr></table>`;
+      b.querySelector(".rs-read").innerHTML = `Try halving the physical error rate: d drops and the qubit count falls by roughly (d_new/d_old)². More factories shorten the run time until another bottleneck (routing, reaction time of the decoder) takes over. Published estimates use cleverer layouts (yoked surface codes for idle qubits, magic-state cultivation, fewer factories running longer) and come out a few times smaller in qubits: under a million qubits for about a week for RSA-2048 (Gidney 2025), and days on a few million qubits for FeMoco.`;
+    }
+    b.querySelector(".rs-pre").addEventListener("change", () => { const k = b.querySelector(".rs-pre").value; if (presets[k]) { b.querySelector(".rs-q").value = presets[k][0]; b.querySelector(".rs-t").value = presets[k][1]; } draw(); });
+    b.querySelectorAll("input,select").forEach((x) => x.addEventListener("input", draw)); draw();
+  };
 })();
