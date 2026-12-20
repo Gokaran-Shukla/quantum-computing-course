@@ -1087,4 +1087,104 @@
     b.querySelector(".sc-rnd").onclick = () => { err = err.map(() => "I"); const i = Math.floor(Math.random() * code.n); let j; do j = Math.floor(Math.random() * code.n); while (j === i); err[i] = "XYZ"[Math.floor(Math.random() * 3)]; err[j] = "XYZ"[Math.floor(Math.random() * 3)]; draw(); };
     reset();
   };
+  W.surface = function (el) {
+    const b = head(el, "The rotated surface code with a matching decoder",
+      "Data qubits sit on the vertices; blue squares measure Z⊗Z⊗Z⊗Z (they detect X errors), orange squares measure X⊗X⊗X⊗X (they detect Z errors), and half-discs on the boundary are weight-2 checks. Click qubits to place errors. Lit-up checks are the syndrome (defects). The decoder pairs defects with each other or with a boundary along shortest paths (minimum-weight matching), and flips the qubits on those paths (dashed rings). A logical error happens when the error and correction together form a chain from one boundary to the opposite one.");
+    b.innerHTML = `<div class="w-row">distance d <select class="sf-d"><option>3</option><option selected>5</option><option>7</option></select>
+      place <select class="sf-e"><option value="X">X errors</option><option value="Z">Z errors</option></select>
+      <button class="btn small sf-dec">decode</button><button class="btn small ghost sf-clr">clear</button><button class="btn small ghost sf-rnd">random errors at p</button>
+      p <input type="range" class="sf-p" min="0.01" max="0.2" step="0.005" value="0.06"> <span class="sf-pv"></span></div>
+      <div class="sf-svg"></div><div class="sf-read w-read"></div>
+      <div class="w-row"><button class="btn small sf-mc">Monte Carlo: 1000 trials of bit-flip noise at p for d = 3, 5, 7</button></div><div class="sf-mcout w-read"></div>`;
+    let d, faces, G = {}, errX, errZ, corr = null;
+    function buildCode(d) {
+      const F = [];
+      for (let i = 0; i <= d; i++) for (let j = 0; j <= d; j++) {
+        const type = (i + j) % 2 === 0 ? "Z" : "X", bulk = i >= 1 && i <= d - 1 && j >= 1 && j <= d - 1;
+        const tb = (i === 0 || i === d) && j >= 1 && j <= d - 1 && type === "X", lr = (j === 0 || j === d) && i >= 1 && i <= d - 1 && type === "Z";
+        if (!(bulk || tb || lr)) continue;
+        const qs = []; for (const [r, c] of [[i - 1, j - 1], [i - 1, j], [i, j - 1], [i, j]]) if (r >= 0 && r < d && c >= 0 && c < d) qs.push(r * d + c);
+        F.push({ i, j, type, qs });
+      }
+      return F;
+    }
+    function graph(type) {
+      const ids = faces.map((f, k) => (f.type === type ? k : -1)).filter((k) => k >= 0), idx = new Map(ids.map((k, n) => [k, n])), B = ids.length, adj = Array.from({ length: B + 1 }, () => []);
+      for (let q = 0; q < d * d; q++) { const fs = ids.filter((k) => faces[k].qs.includes(q)).map((k) => idx.get(k));
+        if (fs.length === 2) { adj[fs[0]].push([fs[1], q]); adj[fs[1]].push([fs[0], q]); } else if (fs.length === 1) { adj[fs[0]].push([B, q]); adj[B].push([fs[0], q]); } }
+      return { ids, B, adj };
+    }
+    function bfs(g, s) { const n = g.adj.length, dist = new Array(n).fill(Infinity), par = new Array(n).fill(null); dist[s] = 0; const Q = [s];
+      for (let h = 0; h < Q.length; h++) { const u = Q[h]; if (u === g.B && u !== s) continue; for (const [v, q] of g.adj[u]) if (dist[v] === Infinity) { dist[v] = dist[u] + 1; par[v] = [u, q]; Q.push(v); } } return { dist, par }; }
+    function decode(g, defects) {
+      const k = defects.length; if (!k) return [];
+      const T = defects.map((s0) => bfs(g, s0)); let pairs = [];
+      if (k <= 18) { const memo = new Map();
+        const f = (mask) => { if (!mask) return [0, []]; if (memo.has(mask)) return memo.get(mask); let i = 0; while (!((mask >> i) & 1)) i++;
+          const m1 = mask & ~(1 << i), r0 = f(m1); let best = [T[i].dist[g.B] + r0[0], [[i, -1], ...r0[1]]];
+          for (let j = i + 1; j < k; j++) if ((mask >> j) & 1) { const r = f(m1 & ~(1 << j)), c = T[i].dist[defects[j]] + r[0]; if (c < best[0]) best = [c, [[i, j], ...r[1]]]; }
+          memo.set(mask, best); return best; };
+        pairs = f((1 << k) - 1)[1];
+      } else { const left = new Set(defects.map((_, i) => i)); // greedy fallback
+        while (left.size) { let bi = -1, bj = -1, bc = Infinity; for (const i of left) { if (T[i].dist[g.B] < bc) { bc = T[i].dist[g.B]; bi = i; bj = -1; } for (const j of left) if (j > i && T[i].dist[defects[j]] < bc) { bc = T[i].dist[defects[j]]; bi = i; bj = j; } }
+          pairs.push([bi, bj]); left.delete(bi); if (bj >= 0) left.delete(bj); } }
+      const flips = new Map();
+      for (const [i, j] of pairs) { let v = j < 0 ? g.B : defects[j]; while (v !== defects[i]) { const [u, q] = T[i].par[v]; flips.set(q, (flips.get(q) || 0) ^ 1); v = u; } }
+      return [...flips].filter(([, v]) => v).map(([q]) => q);
+    }
+    const defectsOf = (g, err) => g.ids.map((k, n) => (faces[k].qs.reduce((a, q) => a ^ err[q], 0) ? n : -1)).filter((n) => n >= 0);
+    function reset() { d = +b.querySelector(".sf-d").value; faces = buildCode(d); G.Z = graph("Z"); G.X = graph("X"); errX = new Uint8Array(d * d); errZ = new Uint8Array(d * d); corr = null; draw(); }
+    function draw() {
+      const S = 52, O = 40, W = O * 2 + S * (d - 1), cx = (c) => O + c * S, cy = (r) => O + r * S;
+      const synX = new Set(defectsOf(G.Z, errX).map((n) => G.Z.ids[n])), synZ = new Set(defectsOf(G.X, errZ).map((n) => G.X.ids[n]));
+      let svg = `<svg viewBox="0 0 ${W} ${W}" style="width:100%;max-width:${Math.min(520, W * 1.2)}px">`;
+      faces.forEach((f, k) => {
+        const lit = f.type === "Z" ? synX.has(k) : synZ.has(k), base = f.type === "Z" ? "47,125,225" : "226,140,46", fill = `rgba(${base},${lit ? 0.9 : 0.18})`, stroke = `rgb(${base})`;
+        const x0 = cx(f.j - 1), y0 = cy(f.i - 1);
+        if (f.qs.length === 4) svg += `<rect x="${x0}" y="${y0}" width="${S}" height="${S}" fill="${fill}" stroke="${stroke}" stroke-width="${lit ? 2.5 : 0.6}"/>`;
+        else { // half disc on the boundary
+          let path; const r = S / 2;
+          if (f.i === 0) path = `M ${cx(f.j - 1)} ${cy(0)} A ${r} ${r} 0 0 1 ${cx(f.j)} ${cy(0)} Z`;
+          else if (f.i === d) path = `M ${cx(f.j - 1)} ${cy(d - 1)} A ${r} ${r} 0 0 0 ${cx(f.j)} ${cy(d - 1)} Z`;
+          else if (f.j === 0) path = `M ${cx(0)} ${cy(f.i - 1)} A ${r} ${r} 0 0 0 ${cx(0)} ${cy(f.i)} Z`;
+          else path = `M ${cx(d - 1)} ${cy(f.i - 1)} A ${r} ${r} 0 0 1 ${cx(d - 1)} ${cy(f.i)} Z`;
+          svg += `<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${lit ? 2.5 : 0.6}"/>`;
+        }
+      });
+      const cset = corr ? { X: new Set(corr.X), Z: new Set(corr.Z) } : { X: new Set(), Z: new Set() };
+      for (let r = 0; r < d; r++) for (let c = 0; c < d; c++) {
+        const q = r * d + c, e = errX[q] && errZ[q] ? "Y" : errX[q] ? "X" : errZ[q] ? "Z" : "";
+        svg += `<g class="sf-q" data-q="${q}" style="cursor:pointer"><circle cx="${cx(c)}" cy="${cy(r)}" r="13" fill="${e ? "#e2552e" : "var(--card)"}" stroke="var(--ink)" stroke-width="1.2"/>` +
+          (cset.X.has(q) || cset.Z.has(q) ? `<circle cx="${cx(c)}" cy="${cy(r)}" r="18" fill="none" stroke="#2aa36b" stroke-width="2.5" stroke-dasharray="4 3"/>` : "") +
+          `<text x="${cx(c)}" y="${cy(r) + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="${e ? "#fff" : "var(--muted)"}">${e}</text></g>`;
+      }
+      svg += `</svg>`; const host = b.querySelector(".sf-svg"); host.innerHTML = svg;
+      host.querySelectorAll(".sf-q").forEach((g) => g.addEventListener("click", () => { const q = +g.dataset.q; (b.querySelector(".sf-e").value === "X" ? errX : errZ)[q] ^= 1; corr = null; draw(); }));
+      let msg = `${synX.size} Z-check defects, ${synZ.size} X-check defects.`;
+      if (corr) {
+        const rX = errX.slice(), rZ = errZ.slice(); corr.X.forEach((q) => (rX[q] ^= 1)); corr.Z.forEach((q) => (rZ[q] ^= 1));
+        let pX = 0, pZ = 0; for (let c = 0; c < d; c++) pX ^= rX[c]; for (let r = 0; r < d; r++) pZ ^= rZ[r * d];
+        msg += ` Correction: X on ${corr.X.length} qubit(s), Z on ${corr.Z.length} qubit(s). ` + (pX || pZ ? `<b style="color:#e2552e">Logical ${pX && pZ ? "Y" : pX ? "X" : "Z"} error</b>: error × correction ${pX ? "runs from the top boundary to the bottom (logical X̄)" : ""}${pX && pZ ? " and " : ""}${pZ ? "runs from the left boundary to the right (logical Z̄)" : ""}.` : `<b style="color:#2aa36b">Success</b>: error × correction is a product of stabilizers (closed loops or nothing).`);
+      } else msg += " Press decode.";
+      b.querySelector(".sf-read").innerHTML = msg + ` The code uses ${d * d} data qubits and ${d * d - 1} checks, and corrects any ${Math.floor((d - 1) / 2)} error(s).`;
+    }
+    b.querySelector(".sf-dec").onclick = () => { corr = { X: decode(G.Z, defectsOf(G.Z, errX)), Z: decode(G.X, defectsOf(G.X, errZ)) }; draw(); };
+    b.querySelector(".sf-clr").onclick = () => { errX.fill(0); errZ.fill(0); corr = null; draw(); };
+    const pv = () => { const p = +b.querySelector(".sf-p").value; b.querySelector(".sf-pv").textContent = p.toFixed(3); return p; };
+    b.querySelector(".sf-p").addEventListener("input", pv); pv();
+    b.querySelector(".sf-rnd").onclick = () => { const p = pv(); for (let q = 0; q < d * d; q++) { const r = Math.random(); errX[q] = r < p / 3 || (r >= (2 * p) / 3 && r < p) ? 1 : 0; errZ[q] = r >= p / 3 && r < p ? 1 : 0; } corr = null; draw(); };
+    b.querySelector(".sf-mc").onclick = () => {
+      const p = pv(), out = b.querySelector(".sf-mcout"); out.textContent = "running…";
+      setTimeout(() => {
+        const saved = [d, faces, G.Z]; const rows = [];
+        for (const dd of [3, 5, 7]) { d = dd; faces = buildCode(d); const g = graph("Z"); let fail = 0; const N = 1000;
+          for (let t = 0; t < N; t++) { const e = new Uint8Array(d * d); for (let q = 0; q < d * d; q++) e[q] = Math.random() < p ? 1 : 0;
+            for (const q of decode(g, defectsOf(g, e))) e[q] ^= 1; let par = 0; for (let c = 0; c < d; c++) par ^= e[c]; fail += par; }
+          rows.push(`d = ${dd}: logical error rate <b>${(fail / N).toFixed(3)}</b> ± ${Math.sqrt((fail / N) * (1 - fail / N) / N).toFixed(3)}`); }
+        [d, faces, G.Z] = saved;
+        out.innerHTML = `bit-flip noise p = ${p.toFixed(3)} · ` + rows.join(" · ") + `<br>Below the threshold (about 10 % for this noise model and decoder) larger codes do better; above it, they do worse.`;
+      }, 30);
+    };
+    b.querySelector(".sf-d").addEventListener("change", reset); reset();
+  };
 })();

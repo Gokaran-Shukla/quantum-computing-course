@@ -440,6 +440,27 @@
    "solution": "import numpy as np, itertools\n\ndef to_vec(p):\n    n = len(p)\n    v = np.zeros(2 * n, dtype=np.uint8)\n    for i, c in enumerate(p):\n        v[i] = c in \"XY\"; v[n + i] = c in \"ZY\"\n    return v\n\ndef gf2_rank(M):\n    M = M.copy() % 2; r = 0\n    for c in range(M.shape[1]):\n        piv = next((i for i in range(r, M.shape[0]) if M[i, c]), None)\n        if piv is None:\n            continue\n        M[[r, piv]] = M[[piv, r]]\n        for i in range(M.shape[0]):\n            if i != r and M[i, c]:\n                M[i] ^= M[r]\n        r += 1\n    return r\n\ndef code_distance(stabilizers, max_weight=4):\n    n = len(stabilizers[0])\n    S = np.array([to_vec(s) for s in stabilizers])\n    rS = gf2_rank(S)\n    def commutes_all(v):\n        return all(((s[:n] @ v[n:] + s[n:] @ v[:n]) % 2) == 0 for s in S)\n    for w in range(1, max_weight + 1):\n        for support in itertools.combinations(range(n), w):\n            for paulis in itertools.product(\"XYZ\", repeat=w):\n                p = [\"I\"] * n\n                for q, c in zip(support, paulis):\n                    p[q] = c\n                v = to_vec(\"\".join(p))\n                if commutes_all(v) and gf2_rank(np.vstack([S, v])) > rS:\n                    return w\n    return None",
    "starter": "import numpy as np\n\ndef code_distance(stabilizers, max_weight=4):\n    return 0",
    "tests": "check(code_distance([\"ZZI\", \"IZZ\"]) == 1, \"bit-flip code: distance 1 (Z_0 is logical)\")\ncheck(code_distance([\"XZZXI\", \"IXZZX\", \"XIXZZ\", \"ZXIXZ\"]) == 3, \"five-qubit code: distance 3\")\ncheck(code_distance([\"IIIXXXX\", \"IXXIIXX\", \"XIXIXIX\", \"IIIZZZZ\", \"IZZIIZZ\", \"ZIZIZIZ\"]) == 3, \"Steane code: distance 3\")\ncheck(code_distance([\"ZZIIIIIII\", \"IZZIIIIII\", \"IIIZZIIII\", \"IIIIZZIII\", \"IIIIIIZZI\", \"IIIIIIIZZ\", \"XXXXXXIII\", \"IIIXXXXXX\"]) == 3, \"Shor code: distance 3\")\ncheck(code_distance([\"XXXX\", \"ZZZZ\"]) == 2, \"[[4,2,2]] code: distance 2 (detects one error)\")"
+  },
+  {
+   "id": "24-surface-codes-fault-tolerance-ex1",
+   "title": "Concatenation and the threshold",
+   "solution": "def concatenated_rate(p, p_th, k):\n    return p_th * (p / p_th) ** (2 ** k)\n\ndef levels_needed(p, p_th, target):\n    if p >= p_th:\n        return None\n    k = 0\n    while concatenated_rate(p, p_th, k) > target:\n        k += 1\n    return k",
+   "starter": "def concatenated_rate(p, p_th, k):\n    return p\n\ndef levels_needed(p, p_th, target):\n    return 0",
+   "tests": "check(abs(concatenated_rate(1e-3, 1e-2, 0) - 1e-3) < 1e-15, \"level 0 is the physical rate\")\ncheck(abs(concatenated_rate(1e-3, 1e-2, 3) - 1e-10) < 1e-22, \"three levels at p = p_th/10: 1e-2 * 1e-8\")\ncheck(levels_needed(1e-3, 1e-2, 1e-15) == 4, \"four levels reach 1e-15 from p = p_th/10\")\ncheck(levels_needed(5e-3, 1e-2, 1e-15) == 6, \"closer to threshold, more levels\")\ncheck(levels_needed(2e-2, 1e-2, 1e-6) is None, \"above threshold, concatenation makes things worse\")"
+  },
+  {
+   "id": "24-surface-codes-fault-tolerance-ex3",
+   "title": "Magic state distillation",
+   "solution": "def distill(p, target):\n    if 35 * p ** 3 >= p:\n        return None                      # above the distillation threshold, p = 1/sqrt(35)\n    rounds = 0\n    while p > target:\n        p = 35 * p ** 3\n        rounds += 1\n    return rounds, 15 ** rounds",
+   "starter": "def distill(p, target):\n    return 0, 1",
+   "tests": "check(distill(1e-3, 1e-7) == (1, 15), \"from 1e-3, one round gives 3.5e-8 <= 1e-7\")\ncheck(distill(1e-3, 1e-15) == (2, 225), \"two rounds give 35*(3.5e-8)^3 = 1.5e-21\")\ncheck(distill(1e-2, 1e-15) == (3, 3375), \"from 1e-2: 3.5e-5, then 1.5e-12, then 1.2e-34\")\ncheck(distill(0.2, 1e-6) is None, \"above 1/sqrt(35) = 0.169 distillation makes things worse\")"
+  },
+  {
+   "id": "24-surface-codes-fault-tolerance-ex4",
+   "title": "Size a surface code",
+   "solution": "def surface_code_size(p, target, A=0.1, p_th=0.01):\n    if p >= p_th:\n        return None\n    d = 3\n    while A * (p / p_th) ** ((d + 1) / 2) > target * (1 + 1e-9):   # tolerance for rounding\n        d += 2\n    return d, 2 * d * d - 1",
+   "starter": "def surface_code_size(p, target):\n    return 3, 17",
+   "tests": "check(surface_code_size(1e-3, 1e-6) == (9, 161), \"p = 0.1%, target 1e-6: d = 9\")\ncheck(surface_code_size(1e-3, 1e-12) == (21, 881), \"target 1e-12: d = 21\")\ncheck(surface_code_size(5e-3, 1e-12) == (73, 10657), \"at p = 0.5% the code must be far bigger\")\ncheck(surface_code_size(2e-3, 1e-12)[0] < surface_code_size(4e-3, 1e-12)[0], \"halving p shrinks the code a lot\")\ncheck(surface_code_size(0.02, 1e-6) is None, \"no code helps above threshold\")"
   }
  ],
  "challenges": [
@@ -931,6 +952,16 @@
    "max": 12,
    "locked": "ry(1.1) q[0]; cx q[0],q[1]; cx q[0],q[2]; x q[1];",
    "solution": "cx q[0],q[3];\ncx q[1],q[3];\ncx q[1],q[4];\ncx q[2],q[4];\nx q[4];\nccx q[3],q[4],q[0];\nx q[4];\nx q[3];\nccx q[3],q[4],q[2];\nx q[3];\nccx q[3],q[4],q[1];",
+   "coupling": ""
+  },
+  {
+   "id": "24-surface-codes-fault-tolerance-ch1",
+   "n": 2,
+   "target": "state:[[0.620545,0],[0.438793,0.438793],[0.239713,0.239713],[0,0.339005]]",
+   "gates": "cx,cp,h,s",
+   "max": 2,
+   "locked": "ry(1.0) q[0]; h q[1]; t q[1];",
+   "solution": "cx q[0],q[1];\ncp(pi/2) q[1],q[0];",
    "coupling": ""
   }
  ]
