@@ -1542,4 +1542,33 @@
     }
     b.querySelector(".tr-r").addEventListener("input", draw); document.addEventListener("cu-theme", draw); draw();
   };
+  W.simcost = function (el) {
+    const b = head(el, "How much does it cost to simulate a circuit classically?",
+      "Pick the circuit's size and structure. Each classical method has a cost driven by a different feature: the state vector by the number of qubits, matrix product states by entanglement, stabilizer-rank methods by the number of T gates, and Pauli/tensor contraction methods by the depth and connectivity. A circuit is hard to simulate only if it defeats all of them at once.");
+    b.innerHTML = `<div class="w-row">qubits n <input type="range" class="sc-n" min="5" max="120" value="70"> <b class="sc-nv"></b>
+      depth <input type="range" class="sc-d" min="1" max="60" value="24"> <b class="sc-dv"></b>
+      T gates <input type="range" class="sc-t" min="0" max="400" value="400"> <b class="sc-tv"></b>
+      entanglement across the middle cut <select class="sc-e"><option value="vol" selected>maximal (volume law, deep random circuit)</option><option value="lc">grows with depth (light cone, 1D)</option><option value="area">area law (shallow, structured)</option></select></div>
+      <div class="sc-out"></div><div class="sc-read w-read"></div>`;
+    const fmtB = (x) => { const u = ["B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"]; let i = 0; while (x >= 1024 && i < u.length - 1) { x /= 1024; i++; } return x >= 1e6 ? "≈ 10^" + Math.round(Math.log10(x) + 3 * i * Math.log10(1024) / 3) + " B" : x.toFixed(x < 10 ? 1 : 0) + " " + u[i]; };
+    const fmtOps = (l2) => (l2 < 40 ? Math.pow(2, l2).toExponential(1) : "2^" + l2.toFixed(0) + " ≈ 10^" + (l2 * 0.30103).toFixed(0));
+    function draw() {
+      const n = +b.querySelector(".sc-n").value, d = +b.querySelector(".sc-d").value, t = +b.querySelector(".sc-t").value, e = b.querySelector(".sc-e").value;
+      b.querySelector(".sc-nv").textContent = n; b.querySelector(".sc-dv").textContent = d; b.querySelector(".sc-tv").textContent = t;
+      const gates = n * d;
+      const S = e === "vol" ? Math.min(n / 2, d) : e === "lc" ? Math.min(n / 2, d / 2) : Math.min(n / 2, 2);   // bits of entanglement
+      const rows = [
+        ["State vector", 4 + n, Math.log2(gates) + n, "2ⁿ complex amplitudes (16 bytes each)"],
+        ["Matrix product state", Math.log2(n) + 4 + 2 * S, Math.log2(gates) + 3 * S, `bond dimension χ = 2^S with S ≈ ${S.toFixed(1)} bits`],
+        ["Stabilizer rank (Clifford + T)", Math.log2(n * n) + 0.23 * t, Math.log2(gates * n * n) + 0.23 * t, "≈ 2^(0.23 t) stabilizer terms (Bravyi–Gosset)"],
+        ["Tensor-network contraction (2D)", 4 + Math.min(n, Math.sqrt(n) * Math.min(d, Math.sqrt(n)) * 0.9), Math.log2(gates) + 1.5 * Math.min(n, Math.sqrt(n) * Math.min(d, Math.sqrt(n)) * 0.9), "cost ~ 2^(treewidth); ~√n × min(d, √n) for 2D grids"],
+      ];
+      const laptop = Math.log2(16 * 2 ** 30), frontier = 60, timeOK = 76;   // 16 GB, ~1e14 ops; ~1 EB, ~1e23 ops (a day at an exaflop)
+      b.querySelector(".sc-out").innerHTML = `<table class="w-table" style="display:table;width:100%"><tr><th>method</th><th>memory</th><th>operations</th><th>feasible?</th><th>what drives the cost</th></tr>` +
+        rows.map(([name, m, o, why]) => { const ok = m < laptop && o < 46 ? "laptop" : m < frontier && o < timeOK ? "supercomputer" : "no"; return `<tr><td>${name}</td><td>${fmtB(Math.pow(2, Math.min(m, 1000)))}</td><td>${fmtOps(o)}</td><td style="color:${ok === "no" ? "#e2552e" : "#2aa36b"}"><b>${ok}</b></td><td class="small">${why}</td></tr>`; }).join("") + `</table>`;
+      const any = rows.some(([, m, o]) => m < frontier && o < timeOK);
+      b.querySelector(".sc-read").innerHTML = any ? "At least one method can simulate this circuit with classical resources (order-of-magnitude estimates: a laptop: 16 GB and ≈10¹⁴ operations in a day; an exascale supercomputer: ≈1 EB and ≈10²³ operations in a day). Google's 2019 circuit (n = 53, depth 20) falls here: it was eventually simulated classically." : "<b>Every method fails</b>: this circuit is large, deep, entangled and non-Clifford at the same time. That is the regime of the newest random-circuit experiments (for example n = 70, depth 24 in 2024).";
+    }
+    b.querySelectorAll("input,select").forEach((x) => x.addEventListener("input", draw)); draw();
+  };
 })();
