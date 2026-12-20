@@ -125,6 +125,27 @@
    "solution": "import numpy as np\n\ndef helstrom(psi0, psi1):\n    ov = abs(np.vdot(psi0, psi1)) ** 2\n    return 0.5 * (1 + np.sqrt(1 - ov))",
    "starter": "import numpy as np\n\ndef helstrom(psi0, psi1):\n    return 0.5",
    "tests": "import numpy as np\nfrom qc import ket\ncheck_close(helstrom(ket(\"0\"), ket(\"1\")), 1, \"orthogonal states: success 1\")\ncheck_close(helstrom(ket(\"0\"), ket(\"0\")), 0.5, \"identical states: success 1/2\")\ncheck_close(helstrom(ket(\"0\"), ket(\"+\")), 0.5 * (1 + 1 / np.sqrt(2)), \"|0> versus |+>\")\na, b = np.array([1, 0.3j]) / np.hypot(1, 0.3), np.array([0.4, 1]) / np.hypot(0.4, 1)\nbest = 0\nfor t in np.linspace(0, np.pi, 181):\n    for p in np.linspace(0, 2 * np.pi, 181):\n        m0 = np.array([np.cos(t / 2), np.exp(1j * p) * np.sin(t / 2)])\n        P0a = abs(np.vdot(m0, a)) ** 2; P0b = abs(np.vdot(m0, b)) ** 2\n        best = max(best, 0.5 * P0a + 0.5 * (1 - P0b))\ncheck(abs(best - helstrom(a, b)) < 2e-3, \"a brute-force search over measurement bases reaches the bound (and no further)\")"
+  },
+  {
+   "id": "06-single-qubit-gates-ex1",
+   "title": "Conjugation tables",
+   "solution": "import numpy as np\n\nPAULI = {\"X\": np.array([[0, 1], [1, 0]], dtype=complex), \"Y\": np.array([[0, -1j], [1j, 0]]),\n         \"Z\": np.array([[1, 0], [0, -1]], dtype=complex)}\n\ndef conjugation_table(U):\n    U = np.asarray(U, dtype=complex)\n    table = {}\n    for name, P in PAULI.items():\n        M = U @ P @ U.conj().T\n        table[name] = None\n        for q, Q in PAULI.items():\n            for sign, s in ((1, \"+\"), (-1, \"-\")):\n                if np.allclose(M, sign * Q, atol=1e-9):\n                    table[name] = s + q\n    return table",
+   "starter": "import numpy as np\n\nPAULI = {\"X\": np.array([[0, 1], [1, 0]], dtype=complex), \"Y\": np.array([[0, -1j], [1j, 0]]),\n         \"Z\": np.array([[1, 0], [0, -1]], dtype=complex)}\n\ndef conjugation_table(U):\n    return {\"X\": \"+X\", \"Y\": \"+Y\", \"Z\": \"+Z\"}",
+   "tests": "import numpy as np\nfrom qc import H, S, T, X, Y, Z, Rz\ncheck(conjugation_table(H) == {\"X\": \"+Z\", \"Y\": \"-Y\", \"Z\": \"+X\"}, \"H: X -> Z, Y -> -Y, Z -> X\")\ncheck(conjugation_table(S) == {\"X\": \"+Y\", \"Y\": \"-X\", \"Z\": \"+Z\"}, \"S: X -> Y, Y -> -X, Z -> Z\")\ncheck(conjugation_table(X) == {\"X\": \"+X\", \"Y\": \"-Y\", \"Z\": \"-Z\"}, \"X: anticommuting Paulis flip sign\")\ncheck(conjugation_table(T)[\"X\"] is None and conjugation_table(T)[\"Z\"] == \"+Z\", \"T is not Clifford: X goes to (X+Y)/sqrt2\")\ncheck(conjugation_table(np.exp(0.7j) * H) == conjugation_table(H), \"a global phase changes nothing\")"
+  },
+  {
+   "id": "06-single-qubit-gates-ex2",
+   "title": "The general U gate",
+   "solution": "import numpy as np\n\ndef u_gate(theta, phi, lam):\n    c, s = np.cos(theta / 2), np.sin(theta / 2)\n    return np.array([[c, -np.exp(1j * lam) * s],\n                     [np.exp(1j * phi) * s, np.exp(1j * (phi + lam)) * c]], dtype=complex)",
+   "starter": "import numpy as np\n\ndef u_gate(theta, phi, lam):\n    c, s = np.cos(theta / 2), np.sin(theta / 2)\n    return np.array([[c, -s], [s, c]], dtype=complex)",
+   "tests": "import numpy as np\nfrom qc import H, Rx, Ry, Rz, P\ncheck_close(u_gate(np.pi / 2, 0, np.pi), H, \"U(pi/2, 0, pi) = H\")\ncheck_close(u_gate(0.7, -np.pi / 2, np.pi / 2), Rx(0.7), \"U(theta, -pi/2, pi/2) = Rx(theta)\")\ncheck_close(u_gate(0.7, 0, 0), Ry(0.7), \"U(theta, 0, 0) = Ry(theta)\")\ncheck_close(u_gate(0, 0, 1.1), P(1.1), \"U(0, 0, lam) = P(lam)\")\nt, p, l = 1.3, 0.4, 2.2\ncheck_close(u_gate(t, p, l), np.exp(1j * (p + l) / 2) * Rz(p) @ Ry(t) @ Rz(l), \"U = e^{i(phi+lam)/2} Rz(phi) Ry(theta) Rz(lam)\")\nM = u_gate(t, p, l)\ncheck_close(M.conj().T @ M, np.eye(2), \"U is unitary\")"
+  },
+  {
+   "id": "06-single-qubit-gates-ex3",
+   "title": "The ZYZ decomposition",
+   "solution": "import numpy as np\n\ndef zyz(U):\n    U = np.asarray(U, dtype=complex)\n    alpha = np.angle(np.linalg.det(U)) / 2\n    V = U * np.exp(-1j * alpha)                      # det V = 1\n    a, c = V[0, 0], V[1, 0]\n    gamma = 2 * np.arctan2(abs(c), abs(a))\n    b_plus_d = -2 * np.angle(a) if abs(a) > 1e-12 else 0.0\n    b_minus_d = 2 * np.angle(c) if abs(c) > 1e-12 else 0.0\n    beta, delta = (b_plus_d + b_minus_d) / 2, (b_plus_d - b_minus_d) / 2\n    return float(alpha), float(beta), float(gamma), float(delta)",
+   "starter": "import numpy as np\n\ndef zyz(U):\n    return 0.0, 0.0, 0.0, 0.0",
+   "tests": "import numpy as np\nfrom qc import H, X, Y, Z, S, T, SX, Rz, Ry, U3\ndef rebuild(a, b, g, d): return np.exp(1j * a) * Rz(b) @ Ry(g) @ Rz(d)\nfor name, G in [(\"H\", H), (\"X\", X), (\"Y\", Y), (\"Z\", Z), (\"S\", S), (\"T\", T), (\"sqrtX\", SX)]:\n    check_close(rebuild(*zyz(G)), G, f\"{name} = e^(i a) Rz(b) Ry(g) Rz(d)\", tol=1e-9)\nrng = np.random.default_rng(2)\nok = True\nfor _ in range(200):\n    G = np.exp(1j * rng.uniform(0, 6)) * U3(*rng.uniform(0, 6, 3))\n    ok = ok and np.allclose(rebuild(*zyz(G)), G, atol=1e-9)\ncheck(ok, \"200 random unitaries (with random global phases) are rebuilt exactly\")\ncheck(0 <= zyz(U3(2.5, 1, 1))[2] <= np.pi, \"gamma lies in [0, pi]\")"
   }
  ],
  "challenges": [
@@ -244,6 +265,33 @@
    "max": 2,
    "locked": "",
    "solution": "cx q[0],q[2];\ncx q[1],q[2];"
+  },
+  {
+   "id": "06-single-qubit-gates-ch1",
+   "n": 1,
+   "target": "qasm:qreg q[1]; x q[0];",
+   "gates": "h,s",
+   "max": 4,
+   "locked": "",
+   "solution": "h q[0];\ns q[0];\ns q[0];\nh q[0];"
+  },
+  {
+   "id": "06-single-qubit-gates-ch2",
+   "n": 1,
+   "target": "qasm:qreg q[1]; h q[0];",
+   "gates": "rz,sx",
+   "max": 3,
+   "locked": "",
+   "solution": "rz(pi/2) q[0];\nsx q[0];\nrz(pi/2) q[0];"
+  },
+  {
+   "id": "06-single-qubit-gates-ch3",
+   "n": 1,
+   "target": "qasm:qreg q[1]; y q[0];",
+   "gates": "x,z,h",
+   "max": 2,
+   "locked": "",
+   "solution": "z q[0];\nx q[0];"
   }
  ]
 }

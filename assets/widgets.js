@@ -304,4 +304,59 @@
     b.querySelector(".hs-a").addEventListener("input", draw); document.addEventListener("cu-theme", draw); window.addEventListener("resize", () => { cv.fit(); draw(); });
     draw();
   };
+
+  /* ------------------------------------------------------------ ZYZ Euler decomposition, animated */
+  W.euler = function (el) {
+    const b = head(el, "Every single-qubit gate is three rotations: Rz(β) · Ry(γ) · Rz(δ)",
+      "Pick a gate (or a random one). The widget finds the Euler angles and animates a test state through Rz(δ), then Ry(γ), then Rz(β), ending exactly where the gate sends it.");
+    const Q = window.QSim, G = Q.GATES;
+    const presets = { H: G.h.m(), X: G.x.m(), Y: G.y.m(), S: G.s.m(), T: G.t.m(), "√X": G.sx.m(), "U(1.1, 0.4, 2.0)": G.u.m([1.1, 0.4, 2.0]) };
+    b.innerHTML = `<div class="w-grid2"><div style="max-width:320px"><canvas width="300" height="300" style="width:100%;aspect-ratio:1"></canvas></div><div>
+      <div class="w-row">${Object.keys(presets).map((k) => `<button class="btn small ghost eu-p" data-k="${k}">${k}</button>`).join("")}<button class="btn small ghost eu-r">random</button></div>
+      <div class="w-row">test state: θ <input type="range" class="eu-t" min="0" max="3.1416" step="0.01" value="0.6"> φ <input type="range" class="eu-f" min="0" max="6.2832" step="0.01" value="0.3"></div>
+      <div class="eu-read w-read"></div><div class="w-row"><button class="btn small eu-go">▶ Animate</button></div></div></div>`;
+    const V = window.QBloch.view(b.querySelector("canvas"));
+    let U = presets.H, cur = "H";
+    const mul = Q.cmul, conj = Q.conj;
+    function zyz(M) {
+      const det = Q.cmul(M[0][0], M[1][1]).map((x, i) => x - Q.cmul(M[0][1], M[1][0])[i]);
+      const alpha = Math.atan2(det[1], det[0]) / 2;
+      const ph = [Math.cos(-alpha), Math.sin(-alpha)], V2 = M.map((r) => r.map((x) => mul(x, ph)));
+      const a = V2[0][0], c = V2[1][0];
+      const gamma = 2 * Math.atan2(Math.hypot(...c), Math.hypot(...a));
+      const pa = Math.atan2(a[1], a[0]), pc = Math.atan2(c[1], c[0]);
+      // V = [[e^{-i(b+d)/2} cos, -e^{-i(b-d)/2} sin],[e^{i(b-d)/2} sin, e^{i(b+d)/2} cos]]
+      let bpd = -2 * pa, bmd = 2 * pc;
+      if (Math.hypot(...c) < 1e-9) bmd = 0; if (Math.hypot(...a) < 1e-9) bpd = 0;
+      return { alpha, beta: (bpd + bmd) / 2, gamma, delta: (bpd - bmd) / 2 };
+    }
+    const st = () => { const t = +b.querySelector(".eu-t").value, f = +b.querySelector(".eu-f").value; return new Q.State(1, [[Math.cos(t / 2), 0], [Math.cos(f) * Math.sin(t / 2), Math.sin(f) * Math.sin(t / 2)]]); };
+    const fp = (x) => (x / PI).toFixed(3) + "π";
+    function show() {
+      const e = zyz(U), s0 = st(), s1 = s0.clone().apply(U, [0]);
+      b.querySelector(".eu-read").innerHTML = `<b>${esc(cur)}</b> = e<sup>i·${fp(e.alpha)}</sup> · R<sub>z</sub>(${fp(e.beta)}) · R<sub>y</sub>(${fp(e.gamma)}) · R<sub>z</sub>(${fp(e.delta)})<br>
+        <span class="muted small">Applied right to left: first R<sub>z</sub>(δ), then R<sub>y</sub>(γ), then R<sub>z</sub>(β). Final Bloch vector (${s1.bloch(0).map((x) => x.toFixed(3)).join(", ")}).</span>`;
+      V.set([{ v: s0.bloch(0), color: "#2f7de1" }, { v: s1.bloch(0), color: "#e2552e" }], []);
+      return e;
+    }
+    function animate() {
+      const e = show(); let s = st(); const trail = [s.bloch(0)];
+      const steps = [["rz", e.delta], ["ry", e.gamma], ["rz", e.beta]];
+      let k = 0, j = 0;
+      const tick = () => {
+        if (k >= steps.length) return;
+        const [g, ang] = steps[k], n = 24;
+        s = s.gate(g, [0], [ang / n]); trail.push(s.bloch(0)); j++;
+        V.set([{ v: st().bloch(0), color: "#2f7de1" }, { v: s.bloch(0), color: "#e2552e" }], trail);
+        if (j >= n) { j = 0; k++; }
+        if (k < steps.length) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+    b.querySelectorAll(".eu-p").forEach((x) => x.addEventListener("click", () => { U = presets[x.dataset.k]; cur = x.dataset.k; show(); }));
+    b.querySelector(".eu-r").onclick = () => { const r = () => Math.random() * 2 * PI; const a = [r() / 2, r(), r()]; U = G.u.m(a); cur = `U(${a.map((x) => x.toFixed(2)).join(", ")})`; show(); };
+    b.querySelectorAll("input").forEach((x) => x.addEventListener("input", show));
+    b.querySelector(".eu-go").onclick = animate;
+    show();
+  };
 })();
