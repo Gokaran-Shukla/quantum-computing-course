@@ -623,4 +623,34 @@
     }
     b.querySelector(".ol-f").addEventListener("change", draw); draw();
   };
+
+  /* ------------------------------------------------------------ the quantum Fourier transform: phases and periodicity */
+  W.qftviz = function (el) {
+    const b = head(el, "What the QFT does to amplitudes",
+      "Left: the input |x⟩ on n qubits becomes an equal superposition whose phases turn at frequency x, one clock per output basis state, and each output qubit is a product factor with its own phase. Right: a periodic input (every r-th basis state) becomes sharp peaks at multiples of N/r.");
+    b.innerHTML = `<div class="w-grid2"><div><div class="w-row">n = <select class="qf-n"><option>3</option><option selected>4</option><option>5</option></select> input x = <input type="range" class="qf-x" min="0" max="15" step="1" value="3"> <span class="qf-xv w-big"></span></div><div class="qf-clocks"></div><div class="qf-fact small"></div></div>
+      <div><div class="w-row">period r <input type="range" class="qf-r" min="1" max="16" step="1" value="5"> <span class="qf-rv"></span> offset <input type="range" class="qf-o" min="0" max="15" step="1" value="2"> <span class="qf-ov"></span></div><div class="qf-spec"></div><div class="qf-note small muted"></div></div></div>`;
+    const clock = (ang, size = 34, col = "#2f7de1") => `<svg viewBox="-12 -12 24 24" width="${size}" height="${size}"><circle r="10" fill="none" stroke="currentColor" stroke-opacity=".25"/><line x2="${(9 * Math.cos(-ang)).toFixed(2)}" y2="${(9 * Math.sin(-ang)).toFixed(2)}" stroke="${col}" stroke-width="2.4"/></svg>`;
+    function draw() {
+      const n = +b.querySelector(".qf-n").value, N = 1 << n, xs = b.querySelector(".qf-x");
+      xs.max = N - 1; if (+xs.value > N - 1) xs.value = N - 1;
+      const x = +xs.value; b.querySelector(".qf-xv").textContent = `${x} = |${x.toString(2).padStart(n, "0")}⟩`;
+      b.querySelector(".qf-clocks").innerHTML = `<div class="cm-sub">QFT|x⟩ = (1/√${N}) Σ_k e^{2πi·xk/${N}} |k⟩ : the phase of each amplitude</div><div style="display:flex;flex-wrap:wrap;gap:4px">` +
+        Array.from({ length: N }, (_, k) => `<div style="text-align:center;font:10px var(--mono)">${clock(2 * PI * x * k / N)}<br>${k}</div>`).join("") + "</div>";
+      let fac = "As a product state, output qubit j (j = 0 … n−1) is (|0⟩ + e^{2πi·x/2^(j+1)}|1⟩)/√2:<br>";
+      fac += Array.from({ length: n }, (_, j) => `q${j}: ${clock(2 * PI * x / (1 << (j + 1)), 30, "#e2552e")} angle ${((x / (1 << (j + 1))) % 1 * 360).toFixed(1)}°`).join(" &nbsp; ");
+      b.querySelector(".qf-fact").innerHTML = fac + `<br><span class="muted">Qubit 0 carries only the lowest bit of x; the last qubit sees all of x as a fraction. That is why the circuit needs a final reversal (the SWAPs).</span>`;
+      // periodic input
+      const r = Math.min(+b.querySelector(".qf-r").value, N), o = +b.querySelector(".qf-o").value % r;
+      b.querySelector(".qf-r").max = N; b.querySelector(".qf-o").max = N - 1;
+      b.querySelector(".qf-rv").textContent = r; b.querySelector(".qf-ov").textContent = o;
+      const support = []; for (let v = o; v < N; v += r) support.push(v);
+      const amp = 1 / Math.sqrt(support.length);
+      const P = Array.from({ length: N }, (_, k) => { let re = 0, im = 0; for (const v of support) { re += amp * Math.cos(2 * PI * v * k / N); im += amp * Math.sin(2 * PI * v * k / N); } return (re * re + im * im) / N; });
+      b.querySelector(".qf-spec").innerHTML = `<div class="cm-sub">Input: equal superposition of x = ${o}, ${o + r}, ${o + 2 * r}, … (${support.length} terms) → QFT → probabilities</div>` + bars(P, Array.from({ length: N }, (_, k) => k), { max: 1, fmt: (v) => (v * 100).toFixed(0) });
+      b.querySelector(".qf-note").innerHTML = N % r === 0 ? `r divides N = ${N}: exactly r = ${r} peaks at multiples of N/r = ${N / r}, independent of the offset (the offset only changes phases). Measuring gives a random multiple of N/r, from which r follows.` : `r doesn't divide N = ${N}: the peaks sit near multiples of N/r = ${(N / r).toFixed(2)} and spread a little. Shor's algorithm recovers r from such approximate peaks with continued fractions (Module 16).`;
+    }
+    b.querySelectorAll("input,select").forEach((x) => x.addEventListener("input", draw));
+    draw();
+  };
 })();
