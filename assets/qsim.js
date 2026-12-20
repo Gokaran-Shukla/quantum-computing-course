@@ -342,6 +342,18 @@
     if (cur.trim()) out.push(cur.trim());
     return out;
   }
+  function splitCall(st) { // "name(params...) rest" with balanced parentheses
+    const m = st.match(/^(\w+)\s*/);
+    if (!m) return null;
+    let i = m[0].length, params = undefined;
+    if (st[i] === "(") {
+      let depth = 0, j = i;
+      for (; j < st.length; j++) { if (st[j] === "(") depth++; else if (st[j] === ")") { depth--; if (depth === 0) break; } }
+      if (depth !== 0) throw new Error("unbalanced parentheses in '" + st + "'");
+      params = st.slice(i + 1, j); i = j + 1;
+    }
+    return { name: m[1], params, rest: st.slice(i).trim() };
+  }
   function parseQASM(text) {
     const circ = { n: 0, nc: 0, ops: [], qregs: {}, cregs: {}, gates: {} };
     const src = text.replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -375,10 +387,10 @@
         g.params.forEach((pn, i) => (vars[pn] = params[i]));
         const amap = {}; g.args.forEach((an, i) => (amap[an] = args[i]));
         g.body.split(";").map((s) => s.trim()).filter(Boolean).forEach((st) => {
-          const m = st.match(/^(\w+)\s*(\(([^)]*)\))?\s*(.*)$/);
-          const ps = m[3] ? splitArgs(m[3]).map((e) => evalExpr(e, vars)) : [];
-          const as = splitArgs(m[4]).map((a) => { if (!(a in amap)) throw new Error("unknown argument " + a + " in gate " + name); return amap[a]; });
-          emit(m[1], ps, as, cond, depth + 1);
+          const m = splitCall(st);
+          const ps = m.params ? splitArgs(m.params).map((e) => evalExpr(e, vars)) : [];
+          const as = splitArgs(m.rest).map((a) => { if (!(a in amap)) throw new Error("unknown argument " + a + " in gate " + name); return amap[a]; });
+          emit(m.name, ps, as, cond, depth + 1);
         });
         return;
       }
@@ -415,12 +427,12 @@
       if ((m = st.match(/^measure\s+(.+)$/))) { qref(m[1]).forEach((q) => circ.ops.push({ g: "measure", q: [q], c: -1 })); continue; }
       if ((m = st.match(/^reset\s+(.+)$/))) { qref(m[1]).forEach((q) => circ.ops.push({ g: "reset", q: [q], ...(cond ? { cond } : {}) })); continue; }
       if ((m = st.match(/^barrier\b(.*)$/))) { const a = m[1].trim(); circ.ops.push({ g: "barrier", q: a ? splitArgs(a).flatMap(qref) : [] }); continue; }
-      m = st.match(/^(\w+)\s*(\(([^)]*)\))?\s*(.*)$/s);
-      if (!m) throw new Error("cannot read statement '" + st + "'");
-      const params = m[3] !== undefined ? splitArgs(m[3]).map((e) => evalExpr(e)) : [];
-      const refs = splitArgs(m[4]).map(qref);
+      const call = splitCall(st);
+      if (!call) throw new Error("cannot read statement '" + st + "'");
+      const params = call.params !== undefined ? splitArgs(call.params).map((e) => evalExpr(e)) : [];
+      const refs = splitArgs(call.rest).map(qref);
       const len = Math.max(...refs.map((r) => r.length));
-      for (let i = 0; i < len; i++) emit(m[1], params, refs.map((r) => (r.length === 1 ? r[0] : r[i])), cond);
+      for (let i = 0; i < len; i++) emit(call.name, params, refs.map((r) => (r.length === 1 ? r[0] : r[i])), cond);
     }
     if (!circ.n) throw new Error("no qubits declared (use  qreg q[2];  or  qubit[2] q;)");
     return circ;

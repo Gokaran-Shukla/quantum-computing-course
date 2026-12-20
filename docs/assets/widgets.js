@@ -359,4 +359,32 @@
     b.querySelector(".eu-go").onclick = animate;
     show();
   };
+
+  /* ------------------------------------------------------------ entanglement of two qubits: Schmidt coefficients live */
+  W.schmidt = function (el) {
+    const b = head(el, "How entangled is it?",
+      "The circuit is Ry(θ₁) on q0, Ry(θ₂) on q1, then a controlled-Ry(θ₃) from q0 to q1, then a phase P(φ) on q1. Watch the Schmidt coefficients, the entanglement entropy and the length of each qubit's Bloch vector.");
+    b.innerHTML = `<div class="w-row">θ₁ <input type="range" class="sc-1" min="0" max="6.2832" step="0.01" value="1.5708"> θ₂ <input type="range" class="sc-2" min="0" max="6.2832" step="0.01" value="0"></div>
+      <div class="w-row">θ₃ (entangling) <input type="range" class="sc-3" min="0" max="6.2832" step="0.01" value="3.1416"> φ <input type="range" class="sc-4" min="0" max="6.2832" step="0.01" value="0"></div>
+      <div class="sc-out w-read"></div>`;
+    const Q = window.QSim;
+    function draw() {
+      const v = [1, 2, 3, 4].map((k) => +b.querySelector(".sc-" + k).value);
+      const s = new Q.State(2).gate("ry", [0], [v[0]]).gate("ry", [1], [v[1]]).gate("cry", [0, 1], [v[2]]).gate("p", [1], [v[3]]);
+      const c = [0, 1, 2, 3].map((i) => [s.re[i], s.im[i]]);
+      const T = c.reduce((a, x) => a + x[0] ** 2 + x[1] ** 2, 0);
+      const d = Q.cmul(c[0], c[3]).map((x, i) => x - Q.cmul(c[1], c[2])[i]), D = Math.hypot(...d);
+      const disc = Math.sqrt(Math.max(0, T * T - 4 * D * D));
+      const l1 = (T + disc) / 2, l2 = (T - disc) / 2;           // squared Schmidt coefficients
+      const H = (p) => (p > 1e-12 ? -p * Math.log2(p) : 0), S = H(l1) + H(l2), C = 2 * D;
+      const r0 = Math.hypot(...s.bloch(0)), r1 = Math.hypot(...s.bloch(1));
+      b.querySelector(".sc-out").innerHTML = `|ψ⟩ = ${esc(s.toString())}<br>
+        Schmidt coefficients λ₁ = ${Math.sqrt(l1).toFixed(3)}, λ₂ = ${Math.sqrt(l2).toFixed(3)} &nbsp;(λ₁² + λ₂² = 1)<br>
+        <div class="w-row">entanglement entropy S = <b>${S.toFixed(3)}</b> ebit <div class="ampbar" style="width:220px"><span style="width:${S * 100}%;background:#9a5bd6"></span></div></div>
+        concurrence C = 2|c₀₀c₁₁ − c₀₁c₁₀| = <b>${C.toFixed(3)}</b> · Bloch-vector lengths: q0 ${r0.toFixed(3)}, q1 ${r1.toFixed(3)} (= √(1 − C²) = ${Math.sqrt(Math.max(0, 1 - C * C)).toFixed(3)})<br>
+        <span class="${S < 1e-6 ? "w-ok" : S > 0.999 ? "w-bad" : ""}">${S < 1e-6 ? "Product state: no entanglement." : S > 0.999 ? "Maximally entangled: each qubit alone is completely random." : "Partially entangled."}</span>`;
+    }
+    b.querySelectorAll("input").forEach((x) => x.addEventListener("input", draw));
+    draw();
+  };
 })();

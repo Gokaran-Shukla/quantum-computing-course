@@ -146,6 +146,27 @@
    "solution": "import numpy as np\n\ndef zyz(U):\n    U = np.asarray(U, dtype=complex)\n    alpha = np.angle(np.linalg.det(U)) / 2\n    V = U * np.exp(-1j * alpha)                      # det V = 1\n    a, c = V[0, 0], V[1, 0]\n    gamma = 2 * np.arctan2(abs(c), abs(a))\n    b_plus_d = -2 * np.angle(a) if abs(a) > 1e-12 else 0.0\n    b_minus_d = 2 * np.angle(c) if abs(c) > 1e-12 else 0.0\n    beta, delta = (b_plus_d + b_minus_d) / 2, (b_plus_d - b_minus_d) / 2\n    return float(alpha), float(beta), float(gamma), float(delta)",
    "starter": "import numpy as np\n\ndef zyz(U):\n    return 0.0, 0.0, 0.0, 0.0",
    "tests": "import numpy as np\nfrom qc import H, X, Y, Z, S, T, SX, Rz, Ry, U3\ndef rebuild(a, b, g, d): return np.exp(1j * a) * Rz(b) @ Ry(g) @ Rz(d)\nfor name, G in [(\"H\", H), (\"X\", X), (\"Y\", Y), (\"Z\", Z), (\"S\", S), (\"T\", T), (\"sqrtX\", SX)]:\n    check_close(rebuild(*zyz(G)), G, f\"{name} = e^(i a) Rz(b) Ry(g) Rz(d)\", tol=1e-9)\nrng = np.random.default_rng(2)\nok = True\nfor _ in range(200):\n    G = np.exp(1j * rng.uniform(0, 6)) * U3(*rng.uniform(0, 6, 3))\n    ok = ok and np.allclose(rebuild(*zyz(G)), G, atol=1e-9)\ncheck(ok, \"200 random unitaries (with random global phases) are rebuilt exactly\")\ncheck(0 <= zyz(U3(2.5, 1, 1))[2] <= np.pi, \"gamma lies in [0, pi]\")"
+  },
+  {
+   "id": "07-entanglement-ex2",
+   "title": "The Schmidt decomposition by SVD",
+   "solution": "import numpy as np\n\ndef schmidt(psi, dA):\n    C = np.asarray(psi, dtype=complex).reshape(dA, -1)\n    U, lam, Vh = np.linalg.svd(C)\n    keep = lam > 1e-12\n    avecs = [U[:, k] for k in range(len(lam)) if keep[k]]\n    bvecs = [Vh[k, :] for k in range(len(lam)) if keep[k]]\n    return lam[keep], avecs, bvecs",
+   "starter": "import numpy as np\n\ndef schmidt(psi, dA):\n    return np.array([1.0]), [], []",
+   "tests": "import numpy as np\nfrom qc import bell, ket, kron, Circuit\nlam, a, b = schmidt(bell(0), 2)\ncheck_close(lam, [1 / np.sqrt(2)] * 2, \"a Bell state has two equal Schmidt coefficients 1/sqrt2\")\nlam, a, b = schmidt(ket(\"+1\"), 2)\ncheck(len(lam) == 1, \"a product state has Schmidt rank 1\")\nrng = np.random.default_rng(4)\npsi = rng.normal(size=24) + 1j * rng.normal(size=24); psi /= np.linalg.norm(psi)\nlam, a, b = schmidt(psi, 4)\ncheck_close(sum(l * kron(x, y) for l, x, y in zip(lam, a, b)), psi, \"the decomposition rebuilds a random 4 x 6 state exactly\")\ncheck_close([[np.vdot(x, y) for y in a] for x in a], np.eye(len(a)), \"the A vectors are orthonormal\")\ncheck_close([[np.vdot(x, y) for y in b] for x in b], np.eye(len(b)), \"the B vectors are orthonormal\")\ncheck(np.all(np.diff(lam) <= 1e-12), \"coefficients are in decreasing order\")\npsi3 = Circuit(3).h(0).cx(0, 1).cx(1, 2).state()\ncheck_close(schmidt(psi3, 2)[0], [1 / np.sqrt(2)] * 2, \"GHZ across the cut q0 | q1q2: two coefficients\")"
+  },
+  {
+   "id": "07-entanglement-ex3",
+   "title": "Entanglement entropy",
+   "solution": "import numpy as np\n\ndef entanglement_entropy(psi, nA):\n    psi = np.asarray(psi, dtype=complex)\n    lam = np.linalg.svd(psi.reshape(2 ** nA, -1), compute_uv=False)\n    p = lam ** 2\n    p = p[p > 1e-15]\n    return float(-np.sum(p * np.log2(p)))",
+   "starter": "import numpy as np\n\ndef entanglement_entropy(psi, nA):\n    return 0.0",
+   "tests": "import numpy as np\nfrom qc import bell, ket, Circuit\ncheck_close(entanglement_entropy(bell(0), 1), 1, \"a Bell pair carries 1 ebit\")\ncheck_close(entanglement_entropy(ket(\"+0\"), 1), 0, \"a product state has zero entanglement\")\npsi = Circuit(4).h(0).cx(0, 2).h(1).cx(1, 3).state()\ncheck_close(entanglement_entropy(psi, 2), 2, \"two Bell pairs across the cut give 2 ebits\")\nt = 0.8; psi = np.cos(t / 2) * ket(\"00\") + np.sin(t / 2) * ket(\"11\")\np = np.array([np.cos(t / 2) ** 2, np.sin(t / 2) ** 2])\ncheck_close(entanglement_entropy(psi, 1), -np.sum(p * np.log2(p)), \"cos|00> + sin|11>: the binary entropy of cos^2\")\nrng = np.random.default_rng(1); r = rng.normal(size=64) + 1j * rng.normal(size=64); r /= np.linalg.norm(r)\ncheck_close(entanglement_entropy(r, 2), entanglement_entropy(r.reshape([2] * 6).transpose(2, 3, 4, 5, 0, 1).reshape(-1), 4), \"S(A) = S(B) for a pure state\")"
+  },
+  {
+   "id": "07-entanglement-ex6",
+   "title": "GHZ and W states for any number of qubits",
+   "solution": "import numpy as np\n\ndef ghz(n):\n    v = np.zeros(2 ** n, dtype=complex)\n    v[0] = v[-1] = 1 / np.sqrt(2)\n    return v\n\ndef w_state(n):\n    v = np.zeros(2 ** n, dtype=complex)\n    for k in range(n):\n        v[1 << (n - 1 - k)] = 1 / np.sqrt(n)\n    return v",
+   "starter": "import numpy as np\n\ndef ghz(n):\n    return np.zeros(2 ** n)\n\ndef w_state(n):\n    return np.zeros(2 ** n)",
+   "tests": "import numpy as np\nfrom qc import ket, Circuit, partial_trace, purity\ncheck_close(ghz(3), (ket(\"000\") + ket(\"111\")) / np.sqrt(2), \"ghz(3)\")\ncheck_close(w_state(3), (ket(\"001\") + ket(\"010\") + ket(\"100\")) / np.sqrt(3), \"w_state(3)\")\ncheck_close(ghz(5), Circuit(5).h(0).cx(0, 1).cx(1, 2).cx(2, 3).cx(3, 4).state(), \"ghz(5) matches the CNOT-chain circuit\")\ncheck(all(abs(np.linalg.norm(f(n)) - 1) < 1e-12 for f in (ghz, w_state) for n in (2, 4, 7)), \"both are normalised for n = 2, 4, 7\")\ncheck_close(purity(partial_trace(w_state(4), keep=[0])), 1 - 2 * 3 / 16, \"a qubit of W_4: purity 1 - 2(n-1)/n^2 = 5/8\")"
   }
  ],
  "challenges": [
@@ -292,6 +313,33 @@
    "max": 2,
    "locked": "",
    "solution": "z q[0];\nx q[0];"
+  },
+  {
+   "id": "07-entanglement-ch1",
+   "n": 2,
+   "target": "state:|01>-|10>",
+   "gates": "h,x,z,cx",
+   "max": 4,
+   "locked": "",
+   "solution": "x q[0];\nh q[0];\nx q[1];\ncx q[0],q[1];"
+  },
+  {
+   "id": "07-entanglement-ch2",
+   "n": 4,
+   "target": "state:|0000>+|1111>",
+   "gates": "h,cx",
+   "max": 4,
+   "locked": "",
+   "solution": "h q[0];\ncx q[0],q[1];\ncx q[1],q[2];\ncx q[2],q[3];"
+  },
+  {
+   "id": "07-entanglement-ch3",
+   "n": 3,
+   "target": "state:|001>+|010>+|100>",
+   "gates": "ry,ch,cx,x,ccx",
+   "max": 5,
+   "locked": "",
+   "solution": "ry(2*acos(1/sqrt(3))) q[0];\nch q[0],q[1];\ncx q[1],q[2];\ncx q[0],q[1];\nx q[0];"
   }
  ]
 }
