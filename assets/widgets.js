@@ -475,4 +475,36 @@
     }
     b.querySelector(".ha-go").onclick = () => { b.querySelector(".ha-st").textContent = "searching…"; setTimeout(run, 20); };
   };
+
+  /* ------------------------------------------------------------ teleportation: Bob's qubit for each measurement outcome */
+  W.teleport = function (el) {
+    const Q = window.QSim;
+    const b = head(el, "Teleportation, outcome by outcome",
+      "Alice holds |ψ⟩ (choose it with the sliders) and half of a Bell pair; Bob holds the other half. After Alice's Bell measurement, Bob's qubit is one of four rotated copies of |ψ⟩ (top row). Alice's two bits tell Bob which correction to apply (bottom row): every branch ends in |ψ⟩.");
+    b.innerHTML = `<div class="w-row">θ <input type="range" class="tp-t" min="0" max="3.1416" step="0.01" value="1.1"> φ <input type="range" class="tp-p" min="0" max="6.2832" step="0.01" value="2.4"></div>
+      <div class="tp-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center"></div><div class="tp-note small muted"></div>`;
+    const grid = b.querySelector(".tp-grid"), views = [];
+    const labels = [["00", "I"], ["01", "X"], ["10", "Z"], ["11", "ZX"]];
+    labels.forEach(([m, c]) => {
+      const d = document.createElement("div");
+      d.innerHTML = `<div><b>m₁m₂ = ${m}</b> · P = 1/4</div><canvas width="130" height="130" style="width:130px;height:130px"></canvas><div class="small">before correction</div><canvas width="130" height="130" style="width:130px;height:130px"></canvas><div class="small">after ${c === "I" ? "no correction" : c === "ZX" ? "X then Z" : c}</div>`;
+      grid.appendChild(d);
+      views.push([window.QBloch.view(d.querySelectorAll("canvas")[0], { small: true }), window.QBloch.view(d.querySelectorAll("canvas")[1], { small: true })]);
+    });
+    function draw() {
+      const t = +b.querySelector(".tp-t").value, p = +b.querySelector(".tp-p").value;
+      const s = new Q.State(3).gate("u", [0], [t, p, 0]).gate("h", [1]).gate("cx", [1, 2]).gate("cx", [0, 1]).gate("h", [0]);
+      const target = new Q.State(1).gate("u", [0], [t, p, 0]).bloch(0);
+      labels.forEach(([m, c], k) => {
+        const m1 = +m[0], m2 = +m[1];
+        const bob = new Q.State(1, [[s.re[(m1 << 2) | (m2 << 1)], s.im[(m1 << 2) | (m2 << 1)]], [s.re[(m1 << 2) | (m2 << 1) | 1], s.im[(m1 << 2) | (m2 << 1) | 1]]]).normalize();
+        views[k][0].set([{ v: bob.bloch(0), color: "#9a5bd6" }, { v: target, color: "rgba(226,85,46,0.35)" }]);
+        if (m2) bob.gate("x", [0]); if (m1) bob.gate("z", [0]);
+        views[k][1].set([{ v: bob.bloch(0), color: "#e2552e" }]);
+      });
+      b.querySelector(".tp-note").innerHTML = `Purple: Bob's qubit right after Alice measures (the faint arrow is |ψ⟩). Before he learns the two bits, Bob's qubit is an equal mixture of the four purple states, whose average is the centre of the sphere: he knows nothing about |ψ⟩, so no information travelled faster than light.`;
+    }
+    b.querySelectorAll("input").forEach((x) => x.addEventListener("input", draw));
+    draw();
+  };
 })();

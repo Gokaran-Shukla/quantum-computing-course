@@ -202,6 +202,20 @@
    "solution": "import math\n\ndef min_gates(n, g, eps):\n    return math.ceil((4 ** n - 1) * math.log(1 / eps) / math.log(g * n * n))",
    "starter": "import math\n\ndef min_gates(n, g, eps):\n    return n",
    "tests": "import math\ncheck(min_gates(1, 4, 0.01) == math.ceil(3 * math.log(100) / math.log(4)), \"one qubit, 4 gates, eps = 0.01\")\nm10 = min_gates(10, 4, 1e-3)\ncheck(m10 > 10 ** 6, f\"10 qubits already need more than a million gates for a generic unitary (bound: {m10:,})\")\ncheck(min_gates(20, 4, 1e-3) / min_gates(10, 4, 1e-3) > 1e5, \"the bound grows by a factor of about 4^10 from 10 to 20 qubits\")\ncheck(min_gates(5, 4, 1e-6) > min_gates(5, 4, 1e-3), \"higher precision needs more gates\")"
+  },
+  {
+   "id": "10-no-cloning-teleportation-ex2",
+   "title": "Superdense coding end to end",
+   "solution": "import numpy as np\nfrom qc import Circuit, CX, H, I, kron, X, Z, bell\n\ndef encode(b1, b2):\n    psi = bell(0)\n    if b2:\n        psi = kron(X, I) @ psi\n    if b1:\n        psi = kron(Z, I) @ psi\n    return psi\n\ndef decode(state):\n    out = kron(H, I) @ CX @ np.asarray(state)\n    k = int(np.argmax(np.abs(out)))\n    return (k >> 1) & 1, k & 1",
+   "starter": "import numpy as np\nfrom qc import Circuit\n\ndef encode(b1, b2):\n    return Circuit(2).h(0).cx(0, 1).state()\n\ndef decode(state):\n    return (0, 0)",
+   "tests": "import numpy as np\nfrom qc import bell\nfor b1 in (0, 1):\n    for b2 in (0, 1):\n        check(decode(encode(b1, b2)) == (b1, b2), f\"the message {b1}{b2} arrives intact\")\ncheck_close(abs(np.vdot(encode(1, 1), bell(3))), 1, \"the message 11 is the singlet (up to phase)\")\ncheck_close(abs(np.vdot(encode(0, 1), bell(1))), 1, \"the message 01 is Psi+\")\nstates = [encode(a, b) for a in (0, 1) for b in (0, 1)]\ncheck_close(np.array([[abs(np.vdot(x, y)) for y in states] for x in states]), np.eye(4), \"the four encoded states are orthogonal, which is why Bob can tell them apart\")"
+  },
+  {
+   "id": "10-no-cloning-teleportation-ex4",
+   "title": "Teleport a random state, shot by shot",
+   "solution": "import numpy as np\nfrom qc import kron, bell, apply, measure, CX, H, X, Z\n\ndef teleport(psi, rng):\n    state = kron(np.asarray(psi, dtype=complex), bell(0))     # qubits: 0 = psi, (1, 2) = Bell pair\n    state = apply(state, CX, 0, 1)\n    state = apply(state, H, 0)\n    m1, state = measure(state, 0, rng)\n    m2, state = measure(state, 1, rng)\n    if m2:\n        state = apply(state, X, 2)\n    if m1:\n        state = apply(state, Z, 2)\n    bob = state.reshape(2, 2, 2)[m1, m2, :]\n    return m1, m2, bob / np.linalg.norm(bob)",
+   "starter": "import numpy as np\nfrom qc import Circuit, measure, apply, X, Z\n\ndef teleport(psi, rng):\n    return 0, 0, np.array([1, 0], dtype=complex)",
+   "tests": "import numpy as np\nrng = np.random.default_rng(11)\nseen, worst = set(), 1.0\nfor _ in range(200):\n    v = rng.normal(size=2) + 1j * rng.normal(size=2); v /= np.linalg.norm(v)\n    m1, m2, bob = teleport(v, rng)\n    seen.add((m1, m2)); worst = min(worst, abs(np.vdot(v, bob)) ** 2)\ncheck(worst > 1 - 1e-12, \"200 random states all arrive with fidelity 1\")\ncheck(seen == {(0, 0), (0, 1), (1, 0), (1, 1)}, \"all four measurement outcomes occur\")\nm1, m2, bob = teleport([1, 0], np.random.default_rng(0))\ncheck(abs(abs(bob[0]) - 1) < 1e-12, \"|0> is teleported to |0>\")"
   }
  ],
  "challenges": [
@@ -463,6 +477,36 @@
    "max": 3,
    "locked": "",
    "solution": "x q[0];\nccx q[0],q[1],q[2];\nx q[0];",
+   "coupling": ""
+  },
+  {
+   "id": "10-no-cloning-teleportation-ch1",
+   "n": 2,
+   "target": "state:|01>-|10>",
+   "gates": "x,z,h",
+   "max": 2,
+   "locked": "h q[0]; cx q[0],q[1];",
+   "solution": "z q[0];\nx q[0];",
+   "coupling": ""
+  },
+  {
+   "id": "10-no-cloning-teleportation-ch2",
+   "n": 3,
+   "target": "state:[[0.42626226103,0],[0.261343614465,0],[0.42626226103,0],[0.261343614465,0],[0.42626226103,0],[0.261343614465,0],[0.42626226103,0],[0.261343614465,0]]",
+   "gates": "h,cx,cz,x,z",
+   "max": 6,
+   "locked": "ry(1.1) q[0];",
+   "solution": "h q[1];\ncx q[1],q[2];\ncx q[0],q[1];\nh q[0];\ncx q[1],q[2];\ncz q[0],q[2];",
+   "coupling": ""
+  },
+  {
+   "id": "10-no-cloning-teleportation-ch3",
+   "n": 4,
+   "target": "state:|0000>+|0010>+|0100>+|0110>+|1001>+|1011>+|1101>+|1111>",
+   "gates": "h,cx,cz,x,z",
+   "max": 4,
+   "locked": "h q[0]; cx q[0],q[1]; h q[2]; cx q[2],q[3];",
+   "solution": "cx q[1],q[2];\nh q[1];\ncx q[2],q[3];\ncz q[1],q[3];",
    "coupling": ""
   }
  ]
