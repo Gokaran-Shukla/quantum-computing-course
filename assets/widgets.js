@@ -1236,4 +1236,48 @@
     ["zn-g", "zn-n", "zn-s", "zn-f"].forEach((c) => b.querySelector("." + c).addEventListener("input", experiment)); b.querySelector(".zn-go").onclick = experiment;
     document.addEventListener("cu-theme", draw); experiment();
   };
+  W.vqe = function (el) {
+    const b = head(el, "VQE for the hydrogen molecule",
+      "Two-qubit H₂ Hamiltonian (STO-3G basis, bond length 0.735 Å, after symmetry reduction): H = g₀II + g₁(IZ − ZI) + g₂ZZ + g₃XX. The ansatz R_y(θ) on q₀, X on q₁, CNOT gives cos(θ/2)|01⟩ + sin(θ/2)|10⟩. The optimiser estimates the energy and its gradient (parameter-shift rule) from a finite number of shots per Pauli term, and steps downhill. The green band is chemical accuracy (±1.6 mHa).");
+    b.innerHTML = `<div class="w-row">optimiser <select class="vq-opt"><option value="gd">gradient descent (parameter shift)</option><option value="spsa">SPSA</option></select>
+      shots per term <select class="vq-n"><option value="100">100</option><option value="1000" selected>1 000</option><option value="10000">10 000</option><option value="0">exact (∞)</option></select>
+      learning rate <input type="range" class="vq-lr" min="0.05" max="1.5" step="0.05" value="0.6"> <span class="vq-lrv"></span>
+      <button class="btn small vq-go">▶ optimise</button><button class="btn small ghost vq-rs">reset θ</button></div>
+      <div class="w-grid2"><div class="vq-cv"></div><div class="vq-cv2"></div></div><div class="vq-read w-read"></div>`;
+    const g0 = -1.052373245772859, g1 = 0.39793742484318045, g2 = -0.01128010425623538, g3 = 0.18093119978423156, Enuc = 0.7199689944489797;
+    // <IZ> = -cos θ, <ZI> = cos θ, <ZZ> = -1, <XX> = sin θ
+    const terms = (t) => [[g1, -Math.cos(t)], [-g1, Math.cos(t)], [g2, -1], [g3, Math.sin(t)]];
+    const Ex = (t) => g0 + terms(t).reduce((a, [c, v]) => a + c * v, 0), Emin = g0 + g2 * -1 - Math.hypot(2 * g1, g3);
+    const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * PI * v); };
+    const Est = (t) => { const N = +b.querySelector(".vq-n").value; return g0 + terms(t).reduce((a, [c, v]) => { if (!N || Math.abs(v) === 1) return a + c * v; const k = (() => { let s = 0; const p = (1 + v) / 2; if (N > 2000) return Math.max(-1, Math.min(1, v + gauss() * Math.sqrt((1 - v * v) / N))); for (let i = 0; i < N; i++) s += Math.random() < p ? 1 : -1; return s / N; })(); return a + c * k; }, 0); };
+    const c1 = canvas(b.querySelector(".vq-cv"), 330, 230), c2 = canvas(b.querySelector(".vq-cv2"), 300, 230);
+    let theta = 2.4, hist = [], timer = null, it = 0;
+    function draw() {
+      const X = c1.ctx, W = 330, H = 230, px = (t) => 30 + ((t + PI) / (2 * PI)) * (W - 40), Elo = -1.9, Ehi = -0.2, py = (e) => 10 + ((Ehi - e) / (Ehi - Elo)) * (H - 40);
+      X.clearRect(0, 0, W, H); X.fillStyle = "rgba(42,163,107,0.18)"; X.fillRect(30, py(Emin + 0.0016), W - 40, Math.max(1, py(Emin - 0.0016) - py(Emin + 0.0016)));
+      X.strokeStyle = css("--muted"); X.beginPath(); for (let i = 0; i <= 200; i++) { const t = -PI + (2 * PI * i) / 200; i ? X.lineTo(px(t), py(Ex(t))) : X.moveTo(px(t), py(Ex(t))); } X.stroke();
+      X.fillStyle = css("--ink"); X.font = "11px system-ui"; X.fillText("θ = −π", 22, H - 10); X.fillText("θ = π", W - 40, H - 10); X.fillText("E(θ) (Ha)", 34, 20);
+      hist.forEach(([t, e], i) => { X.fillStyle = i === hist.length - 1 ? "#e2552e" : "rgba(226,85,46,0.35)"; X.beginPath(); X.arc(px(((t + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI), py(e), i === hist.length - 1 ? 5 : 3, 0, 2 * PI); X.fill(); });
+      const Y = c2.ctx; Y.clearRect(0, 0, 300, 230); const n = Math.max(10, hist.length), qx = (i) => 30 + (i / n) * 255, qy = (e) => 10 + Math.min(1, Math.max(0, Math.log10(Math.max(1e-5, e - Emin)) + 5) / 5) * 0; // placeholder
+      const ly = (e) => { const d = Math.max(1e-5, Math.abs(e - Emin)); return 10 + (1 - (Math.log10(d) + 5) / 5) * 190; };
+      Y.strokeStyle = css("--line"); Y.beginPath(); [1, 1e-1, 1e-2, 1e-3, 1e-4].forEach((d) => { Y.moveTo(30, ly(Emin + d)); Y.lineTo(290, ly(Emin + d)); }); Y.stroke();
+      Y.fillStyle = css("--ink"); Y.font = "10px system-ui"; ["1", "0.1", "0.01", "1e-3", "1e-4"].forEach((t, i) => Y.fillText(t, 2, ly(Emin + 10 ** -i) + 3)); Y.fillText("|E − E₀| vs iteration", 120, 12);
+      Y.strokeStyle = "rgba(42,163,107,0.8)"; Y.setLineDash([4, 3]); Y.beginPath(); Y.moveTo(30, ly(Emin + 0.0016)); Y.lineTo(290, ly(Emin + 0.0016)); Y.stroke(); Y.setLineDash([]);
+      Y.strokeStyle = "#e2552e"; Y.beginPath(); hist.forEach(([t], i) => { const e = Ex(t); i ? Y.lineTo(qx(i), ly(e)) : Y.moveTo(qx(i), ly(e)); }); Y.stroke();
+      const e = Ex(theta), N = +b.querySelector(".vq-n").value;
+      b.querySelector(".vq-lrv").textContent = (+b.querySelector(".vq-lr").value).toFixed(2);
+      b.querySelector(".vq-read").innerHTML = `iteration ${it} · θ = <b>${theta.toFixed(4)}</b> · exact energy at θ: <b>${e.toFixed(5)}</b> Ha (electronic) → total ${(e + Enuc).toFixed(5)} Ha · ground state ${Emin.toFixed(5)} Ha (total ${(Emin + Enuc).toFixed(5)}) · error <b>${((e - Emin) * 1000).toFixed(2)} mHa</b> ${e - Emin < 0.0016 ? "✓ within chemical accuracy" : ""}<br>Each energy estimate measures 3 Pauli terms${N ? ` with ${N} shots each; its statistical error is about ${(1000 * Math.sqrt((g1 * g1 + g1 * g1 + g3 * g3) / N)).toFixed(1)} mHa` : " exactly"}. The optimiser can find good parameters with few shots (near the minimum, the energy error is quadratic in the parameter error), but <i>reporting</i> the energy to chemical accuracy needs the statistical error below 1.6 mHa.`;
+    }
+    function step() {
+      const opt = b.querySelector(".vq-opt").value, lr = +b.querySelector(".vq-lr").value; it++;
+      if (opt === "gd") { const g = (Est(theta + PI / 2) - Est(theta - PI / 2)) / 2; theta -= lr * g; }
+      else { const ck = 0.2 / Math.pow(it, 0.101), ak = lr / Math.pow(it, 0.602), dlt = Math.random() < 0.5 ? -1 : 1; const g = (Est(theta + ck * dlt) - Est(theta - ck * dlt)) / (2 * ck * dlt); theta -= ak * g; }
+      hist.push([theta, Est(theta)]); draw(); if (it >= 60) stop();
+    }
+    function stop() { clearInterval(timer); timer = null; b.querySelector(".vq-go").textContent = "▶ optimise"; }
+    b.querySelector(".vq-go").onclick = () => { if (timer) { stop(); return; } b.querySelector(".vq-go").textContent = "■ stop"; if (it >= 60) { it = 0; hist = [[theta, Ex(theta)]]; } timer = setInterval(step, 120); };
+    b.querySelector(".vq-rs").onclick = () => { stop(); theta = 2.4; it = 0; hist = [[theta, Ex(theta)]]; draw(); };
+    b.querySelectorAll("select,input").forEach((x) => x.addEventListener("input", draw));
+    hist = [[theta, Ex(theta)]]; document.addEventListener("cu-theme", draw); draw();
+  };
 })();

@@ -489,6 +489,20 @@
    "solution": "import numpy as np\nH = np.array([[1, 1], [1, -1]]) / np.sqrt(2); S = np.diag([1, 1j])\n\ndef _canon(U):\n    k = np.flatnonzero(np.abs(U.ravel()) > 1e-6)[0]\n    return np.round(U / (U.ravel()[k] / abs(U.ravel()[k])), 6) + 0.0\n\ndef cliffords():\n    found, seen, frontier = [np.eye(2, dtype=complex)], {_canon(np.eye(2, dtype=complex)).tobytes()}, [np.eye(2, dtype=complex)]\n    while frontier:\n        new = []\n        for U in frontier:\n            for G in (H, S):\n                V = G @ U\n                if _canon(V).tobytes() not in seen:\n                    seen.add(_canon(V).tobytes()); found.append(V); new.append(V)\n        frontier = new\n    return found\n\nC = cliffords()\n\ndef rb_survival(m, p, trials, rng):\n    total = 0.0\n    for _ in range(trials):\n        rho = np.diag([1.0, 0.0]).astype(complex)\n        U = np.eye(2, dtype=complex)\n        for i in rng.integers(0, len(C), m):\n            G = C[i]\n            rho = G @ rho @ G.conj().T\n            rho = (1 - p) * rho + p * np.eye(2) / 2\n            U = G @ U\n        inv = U.conj().T\n        rho = inv @ rho @ inv.conj().T\n        total += rho[0, 0].real\n    return total / trials",
    "starter": "import numpy as np\nH = np.array([[1, 1], [1, -1]]) / np.sqrt(2); S = np.diag([1, 1j])\n\ndef _canon(U):\n    k = np.flatnonzero(np.abs(U.ravel()) > 1e-6)[0]\n    return np.round(U / (U.ravel()[k] / abs(U.ravel()[k])), 6) + 0.0      # remove the global phase\n\ndef cliffords():\n    found, seen, frontier = [np.eye(2, dtype=complex)], {_canon(np.eye(2, dtype=complex)).tobytes()}, [np.eye(2, dtype=complex)]\n    while frontier:\n        new = []\n        for U in frontier:\n            for G in (H, S):\n                V = G @ U\n                if _canon(V).tobytes() not in seen:\n                    seen.add(_canon(V).tobytes()); found.append(V); new.append(V)\n        frontier = new\n    return found\n\nC = cliffords()\n\ndef rb_survival(m, p, trials, rng):\n    return 1.0",
    "tests": "import numpy as np\nfrom scipy.optimize import curve_fit\ncheck(len(C) == 24, \"24 single-qubit Cliffords (up to phase)\")\nrng = np.random.default_rng(0)\nms = np.array([1, 5, 10, 20, 40, 80, 160])\nys = [rb_survival(m, 0.01, 40, rng) for m in ms]\n(A, f, B), _ = curve_fit(lambda m, A, f, B: A * f ** m + B, ms, ys, p0=(0.5, 0.99, 0.5))\ncheck(abs((1 - f) / 2 - 0.005) < 3e-4, \"error per Clifford r = (1 - f)/2 matches p/2 = 0.005\")\ncheck(abs(rb_survival(0, 0.5, 3, rng) - 1) < 1e-12, \"m = 0: perfect survival\")\ncheck(rb_survival(400, 0.05, 10, rng) < 0.51, \"long sequences decay to 1/2\")"
+  },
+  {
+   "id": "26-variational-quantum-eigensolver-ex1",
+   "title": "Group Pauli terms that can be measured together",
+   "solution": "def qwc(a, b):\n    return all(x == \"I\" or y == \"I\" or x == y for x, y in zip(a, b))\n\ndef greedy_groups(paulis):\n    groups = []\n    for p in paulis:\n        for g in groups:\n            if all(qwc(p, q) for q in g):\n                g.append(p)\n                break\n        else:\n            groups.append([p])\n    return groups",
+   "starter": "def qwc(a, b):\n    return True\n\ndef greedy_groups(paulis):\n    return [[p] for p in paulis]",
+   "tests": "check(qwc(\"XIZ\", \"XYI\") and not qwc(\"XZ\", \"ZZ\"), \"qubit-wise commutation\")\ncheck(qwc(\"ZZ\", \"ZI\") and not qwc(\"XX\", \"YY\"), \"XX and YY commute but not qubit-wise\")\ng = greedy_groups([\"II\", \"IZ\", \"ZI\", \"ZZ\", \"XX\"])\ncheck(len(g) == 2 and [\"XX\"] in g, \"H2: two measurement settings, ZZ-type and XX\")\ntfim = [\"ZZII\", \"IZZI\", \"IIZZ\", \"XIII\", \"IXII\", \"IIXI\", \"IIIX\"]\ncheck(len(greedy_groups(tfim)) == 2, \"TFIM: all ZZ terms together, all X terms together\")\ncheck(len(greedy_groups([\"XY\", \"YX\", \"XX\", \"YY\"])) == 4, \"pairwise non-qwc terms need separate settings\")"
+  },
+  {
+   "id": "26-variational-quantum-eigensolver-ex3",
+   "title": "The parameter-shift rule",
+   "solution": "import numpy as np\n\ndef ansatz(theta):\n    psi = np.zeros(4)\n    psi[0b01] = np.cos(theta / 2)\n    psi[0b10] = np.sin(theta / 2)\n    return psi\n\ndef energy(theta, H):\n    psi = ansatz(theta)\n    return float(psi @ H @ psi)\n\ndef shift_gradient(theta, H):\n    return (energy(theta + np.pi / 2, H) - energy(theta - np.pi / 2, H)) / 2",
+   "starter": "import numpy as np\n\ndef energy(theta, H):\n    return 0.0\n\ndef shift_gradient(theta, H):\n    return 0.0",
+   "tests": "import numpy as np\nfrom functools import reduce\nI, X, Z = np.eye(2), np.array([[0, 1], [1, 0]]), np.diag([1.0, -1])\nk = lambda a, b: np.kron(a, b)\nH = (-1.052373245772859 * k(I, I) + 0.39793742484318045 * k(I, Z) - 0.39793742484318045 * k(Z, I)\n     - 0.01128010425623538 * k(Z, Z) + 0.18093119978423156 * k(X, X))\nfor th in (-2.0, -0.3, 0.7, 2.5):\n    fd = (energy(th + 1e-6, H) - energy(th - 1e-6, H)) / 2e-6\n    check(abs(shift_gradient(th, H) - fd) < 1e-6, f\"parameter shift matches finite difference at theta = {th}\")\nth_star = -np.arctan(0.18093119978423156 / (2 * 0.39793742484318045))\ncheck(abs(shift_gradient(th_star, H)) < 1e-12, \"gradient vanishes at the optimum\")\ncheck(abs(energy(th_star, H) - np.linalg.eigvalsh(H)[0]) < 1e-9, \"and the energy is the exact ground energy\")"
   }
  ],
  "challenges": [
@@ -990,6 +1004,16 @@
    "max": 2,
    "locked": "ry(1.0) q[0]; h q[1]; t q[1];",
    "solution": "cx q[0],q[1];\ncp(pi/2) q[1],q[0];",
+   "coupling": ""
+  },
+  {
+   "id": "26-variational-quantum-eigensolver-ch1",
+   "n": 2,
+   "target": "state:0.993757|01>-0.111558|10>",
+   "gates": "ry,x,cx",
+   "max": 3,
+   "locked": "",
+   "solution": "ry(-0.2236) q[0];\nx q[1];\ncx q[0],q[1];",
    "coupling": ""
   }
  ]
