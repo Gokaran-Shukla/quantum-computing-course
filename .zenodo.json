@@ -1,0 +1,23 @@
+{
+  "title": "Quantum Computing Mastery",
+  "upload_type": "lesson",
+  "description": "An interactive course in quantum computing, from the first qubit to the research frontier.",
+  "creators": [
+    {
+      "name": "Shukla, Gokaran",
+      "orcid": "0000-0001-9332-3332",
+    }
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/Gokaran-Shukla/quantum-computing-course",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://gokaran-shukla.github.io/quantum-computing-course/",
+      "relation": "isDocumentedBy",
+      "scheme": "url"
+    }
+  ]
+}

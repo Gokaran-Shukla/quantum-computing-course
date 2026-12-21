@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+type: software
+title: "Quantum Computing Mastery"
+abstract: "An interactive course in quantum computing, from the first qubit to the research frontier."
+authors:
+  - family-names: Shukla
+    given-names: Gokaran
+    orcid: "https://orcid.org/0000-0001-9332-3332"
+repository-code: "https://github.com/Gokaran-Shukla/quantum-computing-course"
+url: "https://gokaran-shukla.github.io/quantum-computing-course/"
