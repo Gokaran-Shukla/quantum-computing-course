@@ -4,9 +4,19 @@ part: Part I · Foundations
 focus: ★★★ Core
 time: 6 h
 summary: What a quantum computer is and what it is not. Amplitudes instead of probabilities, and interference as the real source of quantum speed-ups; a single-photon interferometer you can play with; which problems quantum computers are expected to speed up (and by how much), which they are not, and where the hardware stands; a tour of the course's tools; and the Python and NumPy you need for the rest of the course. Project - write a quantum state-vector simulator from scratch and test it against the course library.
+tag: What a quantum computer is, what it isn't, and your first experiment with interference.
+first: 1,2,3,5,6,7
 ---
 
 A quantum computer is a machine whose memory holds a **quantum state** and whose instructions are **physical operations on that state**. That sentence hides everything interesting, so this module unpacks it carefully, without hype. By the end you will know the one idea that separates a quantum computer from a fast random-number generator (**interference of amplitudes**), you will have run your first circuits, and you will be able to write a small quantum simulator in Python.
+
+:::start
+plain: Drop two stones into a pond. Where two wave crests meet, the water rises; where a crest meets a trough, it stays flat. A quantum computer steers waves of possibility so that the wrong answers cancel and the right one remains.
+can: explain superposition and interference without mysticism
+can: say which problems a quantum computer helps with, and which it doesn't
+can: run your first circuit
+words: qubit, amplitude, superposition, interference, measurement, quantum circuit
+:::
 
 ## 1.1 Bits, probabilities and amplitudes
 
@@ -462,6 +472,91 @@ check(c3 == {"101": 50}, "a basis state |101> always gives 101 (3-bit strings, q
 - The dictionary counts each outcome once it has been seen, so impossible outcomes (probability 0) never appear as keys.
 :::
 
+## 1.8 An experiment you can hold in your hand: three polarising filters
+
+You can see a quantum effect with sunglasses. A **polarising filter** lets light through if it vibrates in one direction. A single photon that meets the filter has two possible outcomes, passed or absorbed, so it behaves exactly like a measured qubit.
+
+If the photon is polarised at an angle $\theta$ to the filter, it passes with probability $\cos^2\theta$. After passing, it's polarised **along the filter**: the measurement has changed its state.
+
+1. **One filter**, horizontal, in unpolarised light: half of the light passes.
+2. **Two filters**, horizontal and then vertical: nothing passes, because $\cos^2 90° = 0$.
+3. **Add a third one between them**, at 45°. Now one eighth of the original light passes!
+
+Adding an obstacle makes the light come back. With little balls that's impossible: a filter could only take some away. The photon explains it: the middle filter turns "horizontal" into "diagonal", and "diagonal" has an even chance at the last filter: $\tfrac12\cdot\tfrac12\cdot\tfrac12 = \tfrac18$.
+
+```python
+import numpy as np
+
+def transmitted(angles_deg):
+    """Fraction of unpolarised light that passes a row of filters at these angles."""
+    p = 0.5                                                  # the first filter takes half
+    for a, b in zip(angles_deg, angles_deg[1:]):
+        p *= np.cos(np.radians(b - a)) ** 2
+    return p
+
+print("0, 90      :", round(transmitted([0, 90]), 4))
+print("0, 45, 90  :", round(transmitted([0, 45, 90]), 4))
+print("0, 30, 60, 90:", round(transmitted([0, 30, 60, 90]), 4))
+```
+
+In the language of this course: horizontal is $\ket0$, vertical is $\ket1$, 45° is $\ket+$, and each filter is a measurement in its own basis.
+
+:::quiz single
+Why does the filter at 45° *increase* the light behind the last filter?
+- [ ] It adds energy to the photons
+- [x] It measures in another basis and leaves the photon in a state that has a chance to pass the last filter
+- [ ] It makes the photons slower
+- [ ] It doesn't: this is an optical illusion
+> After the first filter the state is $\ket0$, which never passes a vertical filter. After the middle one it's $\ket+$, which passes with probability $\tfrac12$.
+:::
+
+:::exercise Many small steps
+Write `best_transmission(n)`: the fraction of light that passes $n\ge2$ filters whose angles are spread evenly from 0° to 90° (first at 0°, last at 90°). What happens for large $n$?
+:::hint Hint
+There are $n-1$ steps of equal size.
+:::
+
+```python starter
+import numpy as np
+
+def best_transmission(n):
+    return 0.5 ** n
+```
+
+```python solution
+import numpy as np
+
+def best_transmission(n):
+    step = np.pi / 2 / (n - 1)
+    return 0.5 * np.cos(step) ** (2 * (n - 1))
+```
+
+```python tests
+check_close(best_transmission(2), 0, "two crossed filters block everything")
+check_close(best_transmission(3), 1 / 8, "one filter in between: 1/8")
+check_close(best_transmission(4), 0.5 * 0.75 ** 3, "steps of 30 degrees")
+check(best_transmission(1000) > 0.498, "with 1000 filters nearly all of the first half passes")
+```
+
+**Line by line.** Each of the $n-1$ steps passes with probability $\cos^2(\text{step})$, and the probabilities multiply. For large $n$ the loss per step shrinks like $1/n^2$, faster than the number of steps grows, so the light follows the filters almost without loss. Measuring often and gently can *steer* a quantum state. Module 5 meets this again as the Zeno effect.
+:::
+
+## This module on one page
+
+- A qubit has two amplitudes. Their squared magnitudes are probabilities.
+- Amplitudes can be negative or complex, so they can cancel. Probabilities can't.
+- A quantum computer doesn't "try all answers at once" and read them out. It needs interference to make the right answer likely.
+- Measuring gives one outcome and changes the state.
+- Large speed-ups are known for special problems: factoring, simulating quantum systems, some algebra.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "$n$ qubits store $2^n$ numbers that I can read" | you can read at most $n$ bits |
+| "A quantum computer is a faster computer" | it's a different one, better at a few things |
+| Adding probabilities of paths that interfere | add the amplitudes, then square |
+
 ## Challenge questions
 
 **1.** How much memory does a plain state-vector simulation of 30, 40 and 50 qubits need with complex double precision (16 bytes per amplitude)? What does this tell you about simulating quantum computers classically?
@@ -637,3 +732,21 @@ for n in (8, 12, 16):
 - **Dequantization.** Several quantum machine-learning speed-ups disappeared once classical algorithms with comparable access to the data were found (Tang 2019 and successors). Which advantages survive is an active question (Module 28).
 
 **Read next.** Nielsen and Chuang, *Quantum Computation and Quantum Information* (Chapter 1). Preskill, "Quantum computing in the NISQ era and beyond", *Quantum* 2 (2018). Aaronson, *Quantum Computing Since Democritus* (Chapters 9–10). Feynman, "Simulating physics with computers", *Int. J. Theor. Phys.* 21 (1982).
+
+## Five books, one chapter
+
+:::merge
+all: Quantum computing is linear algebra plus measurement. Its power is interference, not parallel reading.
+wong | begins with ordinary bits and needs only trigonometry: the gentlest door into the field.
+gentle | starts from polarised photons (section 1.8 here), so the first qubit is something you can see.
+nc | gives the grand tour: history, bits, algorithms and experiments in one long first chapter.
+hidary | puts the history of the machines beside the history of the ideas.
+differ: Nielsen and Chuang assume that you'll read on for months. Wong and Rieffel–Polak make sure that you can. If mathematics worries you, read Wong's first three chapters beside Modules 1 to 4.
+:::
+
+**Further reading on this topic**
+
+:::books
+mermin | Chapter 1 | Classical bits written as vectors, with humour
+bernhardt | the whole book | A short introduction that needs only school mathematics
+:::

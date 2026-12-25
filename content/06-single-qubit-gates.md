@@ -4,9 +4,19 @@ part: Part I · Foundations
 focus: ★★★ Core
 time: 8 h
 summary: The complete toolbox for one qubit. The Pauli gates and how they conjugate one another; the Hadamard gate and the identities that make it the basis-change gate; the phase gates S, T and P(λ); the rotation gates Rx, Ry, Rz and OpenQASM's general U(θ, φ, λ); the ZYZ Euler decomposition, which writes any gate as three rotations, and its A·X·B·X·C corollary; the identities used to simplify circuits; and how hardware builds every gate from a small native set such as {Rz, √X}. Project - a single-qubit compiler that turns any 2×2 unitary into the shortest Rz/√X sequence and optimises gate strings.
+tag: The alphabet of one-qubit operations, and how to translate any of them into another set.
+first: 1,2,3,4
 ---
 
 Module 04 showed that every single-qubit gate is a rotation of the Bloch sphere. This module turns that picture into algebra you can calculate with: the standard gates, the identities between them, and the theorem that every gate is a product of three rotations. These are the rules compilers use to rewrite circuits, and the rules you will use to read every circuit in the rest of the course.
+
+:::start
+plain: One-qubit gates are rotations of the globe from Module 4: half turns, quarter turns, and any angle you like. A few of them, combined, can bring you anywhere.
+can: name and use X, Y, Z, H, S, T and the rotations
+can: write any gate as three rotations
+can: simplify a circuit by hand
+words: Pauli gate, Hadamard gate, phase gate, T gate, rotation gate, Euler angles, native gate, Clifford gate
+:::
 
 ## 6.1 The Pauli gates
 
@@ -369,6 +379,97 @@ Using $U(\theta,\varphi,\lambda) \simeq R_z(\varphi+\pi)\sqrt XR_z(\theta+\pi)\s
 > Two physical pulses, with three virtual $R_z$ gates in between and around them. Some gates need fewer: diagonal gates need none, and $H$ or $R_x(\pi/2)$ need one.
 :::
 
+## 6.8 Repairing a faulty gate: composite pulses
+
+In a real machine a gate is a pulse, and its strength is never exact. If the pulse is 5 % too strong, an $R_x(\pi)$ becomes $R_x(1.05\pi)$. You could calibrate better. Or you could use an old trick from nuclear magnetic resonance: a **sequence** of pulses in which the errors cancel each other.
+
+To flip $\ket0$ to $\ket1$, replace the single pulse by
+
+$$R_x(\tfrac\pi2)\;\to\;R_y(\pi)\;\to\;R_x(\tfrac\pi2).$$
+
+If all three are too strong by the same factor $1+\epsilon$, the errors of the first and last quarter turn are undone by the half turn between them.
+
+```python
+import numpy as np
+from qc import Rx, Ry, ket
+
+print(" error   one pulse   three pulses   (probability of NOT reaching |1>)")
+for eps in (0.0, 0.02, 0.05, 0.10, 0.20):
+    f = 1 + eps
+    one = Rx(f * np.pi) @ ket("0")
+    three = Rx(f * np.pi / 2) @ Ry(f * np.pi) @ Rx(f * np.pi / 2) @ ket("0")
+    print(f"{eps:5.0%}   {abs(one[0])**2:.2e}    {abs(three[0])**2:.2e}")
+```
+
+With 5 % error, the failure falls from about six in a thousand to four in a hundred thousand. Longer sequences (BB1, SK1) even protect the whole *gate*, not only one initial state.
+
+:::quiz single
+What does a composite pulse cost?
+- [ ] Nothing, it's always better
+- [x] Time: the sequence is longer, so the qubit has more time to lose its coherence
+- [ ] More qubits
+- [ ] A more precise pulse generator
+> It helps against *systematic* errors that are the same for all pulses. Against random noise a longer sequence is worse.
+:::
+
+:::exercise Compare the two flips
+Write `flip_error(eps, composite)`: the probability of not ending in $\ket1$, starting from $\ket0$, for the single pulse (`composite=False`) or the three-pulse sequence. Then `order(composite)`: fit how the error scales, $\text{error}\propto\epsilon^k$, from $\epsilon = 0.01$ and $0.02$, and return $k$ rounded to an integer.
+
+```python starter
+import numpy as np
+from qc import Rx, Ry, ket
+
+def flip_error(eps, composite):
+    return eps
+
+def order(composite):
+    return 1
+```
+
+```python solution
+import numpy as np
+from qc import Rx, Ry, ket
+
+def flip_error(eps, composite):
+    f = 1 + eps
+    if composite:
+        psi = Rx(f * np.pi / 2) @ Ry(f * np.pi) @ Rx(f * np.pi / 2) @ ket("0")
+    else:
+        psi = Rx(f * np.pi) @ ket("0")
+    return abs(psi[0]) ** 2
+
+def order(composite):
+    ratio = flip_error(0.02, composite) / flip_error(0.01, composite)
+    return round(np.log2(ratio))
+```
+
+```python tests
+import numpy as np
+check_close(flip_error(0, True), 0, "a perfect sequence flips perfectly")
+check_close(flip_error(0.1, False), np.sin(0.05 * np.pi) ** 2, "single pulse: sin^2(eps pi / 2)")
+check(flip_error(0.05, True) < flip_error(0.05, False) / 50, "the sequence is more than 50 times better at 5 %")
+check_close([order(False), order(True)], [2, 4], "error ~ eps^2 for one pulse, eps^4 for three")
+```
+
+**Line by line.** The operators act from right to left, so the first pulse stands on the right. Doubling $\epsilon$ multiplies an error $\propto\epsilon^k$ by $2^k$, so the logarithm of the ratio is $k$. Going from second to fourth order is what "cancels the first-order error" means: the *amplitude* of the mistake is now $\epsilon^2$ instead of $\epsilon$.
+:::
+
+## This module on one page
+
+- $X$ flips, $Z$ changes the sign of $\ket1$, $H$ exchanges the $Z$ and $X$ bases.
+- $S = \sqrt Z$, $T = \sqrt S$.
+- Any one-qubit gate is $e^{i\alpha}R_z(\beta)R_y(\gamma)R_z(\delta)$.
+- $HXH = Z$ and $HZH = X$.
+- Real machines offer a few native gates; the compiler translates.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| Reading the matrix product from left to right | the gate drawn first stands rightmost |
+| $T$ is "a small Z rotation, so unimportant" | it's the expensive gate of fault tolerance |
+| $R_z(\theta)$ equals $P(\theta)$ | only up to a global phase, which matters once the gate is controlled |
+
 ## Challenge questions
 
 **1.** Prove $XR_y(\theta)X = R_y(-\theta)$ and use it to verify $AXBXC = e^{-i\alpha}U$ in the corollary of Section 6.5.
@@ -504,3 +605,21 @@ The lists are written in **time order** (the first element acts first), which is
 - **Pauli frames.** Instead of applying Pauli corrections, track them classically and reinterpret later measurements. This is essential in error correction and teleportation-based computing.
 
 **Read next.** Nielsen and Chuang, Sections 4.1–4.2. McKay et al., "Efficient Z gates for quantum computing", *Phys. Rev. A* 96 (2017). Ross and Selinger, "Optimal ancilla-free Clifford+T approximation of z-rotations", *Quantum Inf. Comput.* 16 (2016).
+
+## Five books, one chapter
+
+:::merge
+all: Pauli gates, Hadamard, phases and rotations, and three rotations suffice for everything.
+nc | proves the $Z$–$Y$ decomposition and builds controlled gates on it.
+wong | practises each gate with small calculations and circuit identities.
+gentle | asks how to realise *any* transformation, and builds it up from simple ones.
+hidary | lists all operators with symbol, matrix and code.
+differ: The names $S$, $T$ and "π/8 gate" confuse everybody: the π/8 gate is $T$, whose angle is π/4. The name comes from an equivalent form with $e^{\pm i\pi/8}$.
+:::
+
+**Further reading on this topic**
+
+:::books
+barenco | the whole paper | Elementary gates for quantum computation: where the constructions come from
+mermin | Chapter 1 | Reversible operations on qubits
+:::

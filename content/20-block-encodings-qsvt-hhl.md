@@ -4,9 +4,19 @@ part: Part III · Quantum Algorithms
 focus: ★★ Important
 time: 10 h
 summary: The modern language of quantum algorithms. Block encodings put non-unitary matrices inside unitaries; linear combinations of unitaries build them. Quantum signal processing turns a sequence of phases into a polynomial transformation of one qubit's rotation angle, and the quantum singular value transformation lifts this to the singular values of any block-encoded matrix, unifying amplitude amplification, Hamiltonian simulation, phase estimation and matrix inversion. Then the HHL linear-systems algorithm, its fine print, its optimal successors, and dequantisation. Project - HHL built gate by gate for a 4×4 linear system, with phase estimation, the controlled eigenvalue-inversion rotation and uncomputation, compared with the classical solution.
+tag: One framework that contains nearly all quantum algorithms: polynomials of matrices.
+first: 1,2,4
 ---
 
 Quantum computers apply unitaries, but most of linear algebra is about matrices that are not unitary: Hamiltonians, inverses, projectors, data matrices. **Block encodings** embed such a matrix as one block of a larger unitary. The **quantum singular value transformation** (QSVT) then applies almost any polynomial to that matrix, using a sequence of single-qubit phases. Gilyén, Su, Low and Wiebe (2019) showed that this one framework contains most known quantum algorithms, which is why it has been called a "grand unification" of quantum algorithms (Martyn, Rossi, Tan and Chuang 2021).
+
+:::start
+plain: A piano tuner can reach every pitch by turning one peg back and forth. Quantum signal processing does that with a number: by alternating two simple rotations, you can apply almost any polynomial to it, even when the "number" is a huge matrix.
+can: explain what a block encoding is
+can: say how polynomials appear in a circuit
+can: judge the fine print of quantum linear algebra
+words: block encoding, singular value, polynomial approximation, quantum signal processing, condition number, linear system, HHL algorithm
+:::
 
 ## 20.1 Block encodings
 
@@ -194,6 +204,78 @@ Which of these makes a quantum linear-systems speed-up most plausible?
 > The first fails on input loading and output read-out; the second is dequantised (Tang); the last has $\kappa\approx N$, which removes the exponential advantage since the cost grows with $\kappa$. The third meets every condition in the fine print.
 :::
 
+## 20.5 Differential equations as one big linear system
+
+Many problems of science are of the form $\dot{\vec y} = A\vec y + \vec b$: heat flow, chemical reactions, electrical circuits, and wave equations after discretising space. If $A$ is antihermitian ($A = -iH$) this is Hamiltonian simulation. If not, as with friction or diffusion, the evolution isn't unitary, and you need another idea.
+
+**Write the whole history into one equation.** With Euler steps $\vec y_{k+1} = \vec y_k + \delta(A\vec y_k+\vec b)$, all times together satisfy
+
+$$\begin{pmatrix}I\\-(I+\delta A)&I\\&-(I+\delta A)&I\\&&\ddots&\ddots\end{pmatrix}\begin{pmatrix}\vec y_0\\\vec y_1\\\vec y_2\\\vdots\end{pmatrix} = \begin{pmatrix}\vec y_0\\\delta\vec b\\\delta\vec b\\\vdots\end{pmatrix}.$$
+
+A quantum linear solver then prepares the **history state** $\sum_k\ket k\ket{y_k}$ (Berry, 2014). To have the last time with good probability, one appends equations that merely copy $\vec y_n$ many times.
+
+**What you get, and what you don't.** The cost grows with $\log(\text{number of grid points})$, which sounds like an exponential advantage. But the answer is a quantum state. If you want one number from it, such as the total force on a wing, you must measure it as an average, with an error that falls like $1/M$ at best. For partial differential equations in few dimensions, the comparison with classical grids often leaves only a polynomial advantage. The survey of Dalzell and others lists exactly these conditions in its chapter on differential equations.
+
+:::quiz multi
+Which conditions are necessary for a real advantage here?
+- [x] The initial state and $A$ can be prepared by short circuits
+- [x] The solution doesn't decay so strongly that its amplitude becomes tiny
+- [ ] The complete solution must be printed at all grid points
+- [x] Only a few numbers are wanted from the solution
+> Printing $N$ numbers takes $N$ steps, whatever computer you use. A decaying solution has a small amplitude, so many repetitions are needed to find it.
+:::
+
+:::exercise Build the history matrix
+Write `history_solve(A, b, y0, dt, n)`: set up the block matrix for the times $0,\dots,n$ and solve it with `np.linalg.solve`. Return an array of shape $(n+1, d)$ with the solution at each time.
+
+```python starter
+import numpy as np
+
+def history_solve(A, b, y0, dt, n):
+    return np.array([y0 for _ in range(n + 1)], dtype=float)
+```
+
+```python solution
+import numpy as np
+
+def history_solve(A, b, y0, dt, n):
+    d = len(y0)
+    M = np.eye((n + 1) * d) - np.kron(np.diag(np.ones(n), -1), np.eye(d) + dt * np.asarray(A))
+    rhs = np.concatenate([y0, np.tile(dt * np.asarray(b), n)])
+    return np.linalg.solve(M, rhs).reshape(n + 1, d)
+```
+
+```python tests
+import numpy as np
+from scipy.linalg import expm
+sol = history_solve([[-1.0]], [0.0], [1.0], 0.001, 1000)
+check_close(sol[-1], [np.exp(-1)], "decay: exp(-1) after t = 1", tol=1e-3)
+A = np.array([[0.0, 1.0], [-1.0, -0.2]])
+sol = history_solve(A, [0, 0], [1.0, 0.0], 0.005, 400)
+check_close(sol[-1], expm(2 * A) @ [1, 0], "a damped oscillator", tol=2e-2)
+sol = history_solve([[-2.0]], [4.0], [0.0], 0.01, 1000)
+check_close(sol[-1], [2.0], "with a source it settles at b / 2", tol=1e-6)
+```
+
+**Line by line.** `np.kron(np.diag(ones, -1), B)` puts the block $B$ one row below the diagonal in each place. The right-hand side contains the initial value and then the sources. Solving a triangular system like this classically is just stepping through time; for the quantum computer the point is that the whole history is one linear equation. Its condition number grows with the number of steps, and that determines the cost.
+:::
+
+## This module on one page
+
+- A block encoding hides $A/\alpha$ in the corner of a unitary.
+- QSP: alternate a fixed rotation with adjustable phases, and get a polynomial.
+- QSVT applies the polynomial to all singular values at once.
+- Search, phase estimation, simulation and matrix inversion are special polynomials.
+- HHL: cost grows with $\kappa$ and with the preparation and the reading of the state.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "HHL solves linear systems exponentially faster" | it prepares a state proportional to the solution, under four conditions |
+| Forgetting the factor $\alpha$ | it multiplies the cost |
+| A step function as a polynomial | it needs a gap where the approximation may fail |
+
 ## Challenge questions
 
 **1.** Why does a block encoding with normalisation $\alpha$ cost a factor $\alpha$ in algorithms such as Hamiltonian simulation, and how does amplitude amplification change the cost of post-selection?
@@ -313,3 +395,19 @@ With eigenvalues that phase estimation represents exactly, HHL is exact. With no
 - **Quantum linear algebra versus dequantisation**: which problems keep an exponential advantage is still being mapped; high-rank, sparse problems from physics remain the strongest candidates.
 
 **Read next.** Gilyén, Su, Low and Wiebe, "Quantum singular value transformation and beyond", STOC 2019. Martyn, Rossi, Tan and Chuang, "Grand unification of quantum algorithms", *PRX Quantum* 2, 040203 (2021). Harrow, Hassidim and Lloyd, *PRL* 103, 150502 (2009). Aaronson, "Read the fine print", *Nature Physics* 11, 291 (2015). Lin, "Lecture notes on quantum algorithms for scientific computation", arXiv:2201.08309.
+
+## Five books, one chapter
+
+:::merge
+all: Modern quantum algorithms are polynomials applied to block-encoded matrices.
+survey | is the main source: quantum linear algebra, linear solvers, and which applications survive a close look (section 20.5 here).
+hidary | has short sections on linear systems, on the unifying framework, and on dequantisation.
+differ: The other three books don't cover this topic: Nielsen and Chuang and Rieffel and Polak are older than HHL (2009) or barely younger, and Wong leaves it as a next step. That's a good example of why one book isn't enough.
+:::
+
+**Further reading on this topic**
+
+:::books
+linlin | Chapters 4, 6 to 8 | The clearest full derivation of QSVT
+childs | Part on linear systems | HHL and its improvements
+:::

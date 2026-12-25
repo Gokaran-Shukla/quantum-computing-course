@@ -4,9 +4,19 @@ part: Part IV · Noise, Errors and Fault Tolerance
 focus: ★★★ Core
 time: 8 h
 summary: The language for real quantum devices. Why state vectors aren't enough; density operators and their properties; the Bloch ball; ensemble ambiguity and the unitary freedom in ensembles; partial trace, reduced states and purification; entropy, trace distance and fidelity; quantum state tomography and classical shadows; and entanglement of mixed states (PPT criterion, Werner states, negativity). Project - two-qubit state tomography from simulated measurement counts, with a physical-state projection, fidelity versus shot count, and an honest entanglement test with error bars.
+tag: States you don't know completely, and parts of a larger whole.
+first: 1,2,3,4
 ---
 
 So far, every state has been a vector $\ket\psi$. Real devices force a more general description. A qubit prepared by a noisy process is in $\ket0$ "with probability 0.98"; half of an entangled pair has no state vector of its own; a qubit that has leaked information to its environment behaves like a random mixture. **Density matrices** describe all of these with one object, and they are the language of noise (Module 22), error correction (Modules 23–24) and experiments.
+
+:::start
+plain: "It's either heads or tails, I just didn't look" is a different situation from a superposition. The density matrix describes both kinds of not knowing with one object, and it's the only correct description of *one half* of an entangled pair.
+can: write the density matrix of a mixture
+can: take a partial trace
+can: measure how close two states are
+words: density matrix, mixed state, purity, partial trace, fidelity, trace distance, purification, tomography
+:::
 
 ## 21.1 Density operators
 
@@ -208,6 +218,104 @@ Which statements are true?
 > A mixed $\rho_A$ can come from a classically correlated mixture such as $\frac12(\ketbra{00}{00}+\ketbra{11}{11})$, which is separable. Only for pure global states does mixedness of the parts signal entanglement.
 :::
 
+## 21.7 Purification: every mixture is half of a pure state
+
+The partial trace of an entangled pure state is a mixed state. The reverse is true as well: **every** mixed state $\rho_A$ is the reduced state of some pure state on a larger system. Take the eigenvalues and eigenvectors, $\rho_A = \sum_kp_k\ketbra kk$, and write
+
+$$\ket\Psi = \sum_k\sqrt{p_k}\,\ket{k}_A\ket{k}_B .$$
+
+Tracing out $B$ gives back $\rho_A$. So you may always imagine that a mixture comes from entanglement with something you don't see. This is called the "church of the larger Hilbert space".
+
+**The freedom that remains.** All purifications of the same $\rho_A$ on the same space differ only by a unitary on $B$. Three consequences you already know from other modules:
+
+- **Bit commitment is impossible** (Module 12): if Bob's $\rho$ is the same for both values, Alice can switch between them by a unitary on her side.
+- **Steering:** by choosing her measurement, Alice decides *which* ensemble Bob's state is a mixture of, but she can't change his $\rho$.
+- **Uhlmann's theorem:** the fidelity of two mixed states is the largest overlap that any of their purifications can have. So a fidelity between mixtures has a clear meaning.
+
+```python
+import numpy as np
+from qc import partial_trace, density, purity
+
+rho = np.array([[0.7, 0.2], [0.2, 0.3]])
+p, v = np.linalg.eigh(rho)
+Psi = sum(np.sqrt(p[k]) * np.kron(v[:, k], np.eye(2)[k]) for k in range(2))
+print("reduced state:\n", np.round(partial_trace(density(Psi), keep=[0]).real, 6))
+print("purity of the whole:", round(purity(density(Psi)), 6), "  of the part:", round(purity(rho), 6))
+```
+
+:::quiz single
+How many qubits must system $B$ have at least to purify a mixed state of 3 qubits with rank 2?
+- [x] 1
+- [ ] 2
+- [ ] 3
+- [ ] 6
+> $B$ needs as many levels as there are non-zero eigenvalues. Two levels fit into one qubit.
+:::
+
+:::exercise Purify, and check Uhlmann
+Write `purify(rho)` for a $d\times d$ density matrix, returning a pure state on $d\cdot d$ dimensions with $\mathrm{Tr}_B = \rho$. Then `best_overlap(rho, sigma)`: the maximum over unitaries on $B$ of $|\bra{\Psi_\rho}I\otimes U\ket{\Psi_\sigma}|^2$, *without* a search.
+:::hint Hint
+As a matrix (rows A, columns B), $\ket{\Psi_\rho}$ is $M_\rho$ with $M_\rho M_\rho^\dagger = \rho$. The overlap is $|\mathrm{Tr}(M_\rho^\dagger M_\sigma U^T)|$, whose maximum over $U$ is the sum of the singular values of $M_\rho^\dagger M_\sigma$.
+:::
+
+```python starter
+import numpy as np
+
+def purify(rho):
+    return np.eye(len(rho)).reshape(-1) / np.sqrt(len(rho))
+
+def best_overlap(rho, sigma):
+    return abs(np.vdot(purify(rho), purify(sigma))) ** 2
+```
+
+```python solution
+import numpy as np
+
+def purify(rho):
+    p, v = np.linalg.eigh(rho)
+    return (v * np.sqrt(np.clip(p, 0, None))).reshape(-1)
+
+def best_overlap(rho, sigma):
+    d = len(rho)
+    A, B = purify(rho).reshape(d, d), purify(sigma).reshape(d, d)
+    return np.linalg.svd(A.conj().T @ B, compute_uv=False).sum() ** 2
+```
+
+```python tests
+import numpy as np
+from qc import fidelity
+rng = np.random.default_rng(4)
+def rand(d):
+    g = rng.normal(size=(d, d)) + 1j * rng.normal(size=(d, d)); r = g @ g.conj().T; return r / np.trace(r)
+r, s = rand(3), rand(3)
+m = purify(r).reshape(3, 3)
+check_close(m @ m.conj().T, r, "tracing out B gives rho back")
+check_close(np.linalg.norm(purify(r)), 1, "the purification is normalised")
+a, b = rand(2), rand(2)
+f = fidelity(a, b)
+check(min(abs(best_overlap(a, b) - f), abs(best_overlap(a, b) - f ** 2)) < 1e-6, "equals the fidelity of the mixed states (Uhlmann)")
+check_close(best_overlap(r, r), 1, "a state with itself")
+```
+
+**Line by line.** `v * np.sqrt(p)` multiplies column $k$ by $\sqrt{p_k}$: the coefficient matrix of $\sum_k\sqrt{p_k}\ket k\ket k$. The sum of the singular values is the "nuclear norm", and the best $U$ is the unitary part of the polar decomposition from Module 2. The test accepts both conventions of the fidelity, with and without the square.
+:::
+
+## This module on one page
+
+- $\rho = \sum_ip_i\ketbra{\psi_i}{\psi_i}$, with trace 1 and no negative eigenvalues.
+- Different mixtures can have the same $\rho$, and then no experiment can tell them apart.
+- Pure: $\Tr\rho^2 = 1$. Mixed: smaller.
+- The partial trace describes a part. Half of a Bell pair is $I/2$.
+- Trace distance: how well can two states be distinguished? Fidelity: how similar are they?
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| $\tfrac12(\ketbra00+\ketbra11)$ is the same as $\ket+$ | the off-diagonal entries are missing |
+| The fidelity with or without the square | state your convention |
+| Averaging state vectors | average density matrices |
+
 ## Challenge questions
 
 **1.** Show that $\Tr\rho^2\le1$ with equality only for pure states, and that $\Tr\rho^2\ge1/d$.
@@ -328,3 +436,20 @@ for p in [0.9, 0.5, 0.3]:
 - **Learning theory**: tight sample-complexity bounds for tomography ($\Theta(d^2/\epsilon)$ copies with entangled measurements, Haah et al. and O'Donnell and Wright 2016), and exponential advantages of quantum memory for learning (Huang et al., *Science* 2022).
 
 **Read next.** Nielsen and Chuang, Sections 2.4 and 9.2. Preskill, *Lecture notes for Physics 219*, Chapter 2. Horodecki, Horodecki, Horodecki and Horodecki, "Quantum entanglement", *Rev. Mod. Phys.* 81, 865 (2009). Huang, Kueng and Preskill, "Predicting many properties of a quantum system from very few measurements", *Nature Physics* 16, 1050 (2020).
+
+## Five books, one chapter
+
+:::merge
+all: Density matrices describe ignorance and entanglement in the same language.
+nc | introduces them early, together with Schmidt decomposition and purification, and gives the distance measures a chapter of their own.
+gentle | arrives there late and slowly, starting from the question "what's the state of one half?"
+survey | asks the practical question: how many copies does it take to learn a state?
+differ: Both conventions for fidelity are in use: Nielsen and Chuang take the square root version, many experimental papers the squared one. A "fidelity of 0.99" can therefore mean an error of 1 % or of 2 %.
+:::
+
+**Further reading on this topic**
+
+:::books
+preskill | Chapters 2 and 3 | Density operators and measurements
+wilde | Chapters 4, 5 and 9 | Noisy states, purification and distances
+:::

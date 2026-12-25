@@ -4,9 +4,19 @@ part: Part I · Foundations
 focus: ★★★ Core
 time: 12 h
 summary: All the mathematics the rest of the course stands on. Complex numbers in Cartesian and polar form, Euler's formula and roots of unity; complex vector spaces, the inner product, norms, orthonormal bases, the Cauchy–Schwarz inequality and Gram–Schmidt; matrices as linear maps, the conjugate transpose, trace and determinant; Hermitian, unitary, normal and projection matrices; eigenvalues, the spectral theorem and diagonalisation; functions of matrices and the matrix exponential; commutators, and changes of basis. Project - a linear-algebra toolkit for quantum mechanics, used to simulate Rabi oscillations of a driven two-level atom.
+tag: The small toolbox of complex numbers and matrices that everything else uses.
+first: 1,2,3,4,5
 ---
 
 Quantum mechanics is linear algebra over the complex numbers. A state is a unit vector, a gate is a unitary matrix, a measurable quantity is a Hermitian matrix, and a measurement is a projection. This module builds those objects from scratch. If you have taken a linear-algebra course, the new parts are the complex inner product (with its conjugate), the conjugate transpose, and the unitary and Hermitian matrices; work through the quizzes to find your gaps.
+
+:::start
+plain: A quantum state is a list of numbers, and a gate is a table that turns one list into another. This module teaches the arithmetic of such lists and tables, step by step.
+can: calculate with complex numbers in both forms
+can: multiply matrices and recognise unitary and Hermitian ones
+can: find eigenvalues and say what they mean
+words: complex number, inner product, unitary, Hermitian, eigenvalue, eigenvector, basis, orthonormal
+:::
 
 ## 2.1 Complex numbers
 
@@ -474,6 +484,92 @@ h q[0];
 A final $H$ maps $\ket{-} = \tfrac1{\sqrt2}(\ket0-\ket1)$ to $\ket1$. We have $\tfrac1{\sqrt2}(\ket0+i\ket1)$, so we must multiply the $\ket1$ amplitude by another $i$: one more $S$ gives $i\cdot i = -1$. So the added gates are $S$ then $H$, and the whole circuit is $HSSH = HZH = X$. ($S^\dagger$ instead would give $\ket+$ and then $\ket0$.)
 :::
 
+## 2.8 Two factorisations worth knowing: singular values and the polar form
+
+Every complex number is a length times a phase, $z = r\,e^{i\varphi}$. Matrices have the same structure. Any square matrix can be written as
+
+$$A = W\,P,\qquad W\text{ unitary},\quad P = \sqrt{A^\dagger A}\ \text{positive},$$
+
+the **polar decomposition**: a pure rotation times a pure stretching. It comes from the **singular value decomposition** (SVD), which exists for *every* matrix, square or not:
+
+$$A = U\,\Sigma\,V^\dagger,\qquad \Sigma = \mathrm{diag}(\sigma_1\ge\sigma_2\ge\dots\ge0).$$
+
+Then $W = UV^\dagger$ and $P = V\Sigma V^\dagger$. The singular values say how much $A$ can stretch: the largest one is the operator norm $\|A\|$.
+
+You'll meet these three times: the Schmidt decomposition of an entangled state (Module 7) is an SVD, the quantum singular value transformation (Module 20) works on singular values, and in the laboratory a measured gate is never perfectly unitary, so you ask which unitary is *nearest*. The answer is the $W$ of the polar form.
+
+```python
+import numpy as np
+
+A = np.array([[0.7, 0.69], [0.72, -0.68]])          # a measured Hadamard gate
+U, S, Vh = np.linalg.svd(A)
+W, P = U @ Vh, Vh.conj().T @ np.diag(S) @ Vh
+print("singular values:", np.round(S, 4))
+print("nearest unitary:\n", np.round(W, 4))
+print("A = W P:", np.allclose(W @ P, A), "  W unitary:", np.allclose(W @ W.conj().T, np.eye(2)))
+```
+
+:::quiz single
+All singular values of a square matrix are 1. What follows?
+- [ ] It's the identity
+- [x] It's unitary
+- [ ] It's Hermitian
+- [ ] Its eigenvalues are all 1
+> Then $P = I$ and $A = W$. The eigenvalues of a unitary have length 1, but they can have any phase.
+:::
+
+:::exercise The nearest unitary
+Write `nearest_unitary(A)` for any invertible square complex matrix. The tests compare your answer with thousands of random unitaries.
+
+```python starter
+import numpy as np
+
+def nearest_unitary(A):
+    return A / np.linalg.norm(A)
+```
+
+```python solution
+import numpy as np
+
+def nearest_unitary(A):
+    U, _, Vh = np.linalg.svd(A)
+    return U @ Vh
+```
+
+```python tests
+import numpy as np
+from qc import H, is_unitary
+check_close(nearest_unitary(3 * H), H, "a stretched Hadamard gives back H")
+rng = np.random.default_rng(1)
+A = rng.normal(size=(3, 3)) + 1j * rng.normal(size=(3, 3))
+W = nearest_unitary(A)
+check(is_unitary(W), "the result is unitary")
+def rand_u():
+    q, r = np.linalg.qr(rng.normal(size=(3, 3)) + 1j * rng.normal(size=(3, 3)))
+    return q * (np.diag(r) / abs(np.diag(r)))
+d = np.linalg.norm(A - W)
+check(all(np.linalg.norm(A - rand_u()) >= d for _ in range(3000)), "no random unitary is closer")
+```
+
+**Line by line.** The SVD separates rotation, stretching, rotation. Leaving out the stretching ($\Sigma\to I$) keeps the two rotations, and their product is the closest unitary in the Frobenius norm. Dividing by the norm, as in the starter, only changes the overall size.
+:::
+
+## This module on one page
+
+- $\braket{a}{b}$: conjugate the first vector, multiply, add.
+- Unitary: $U^\dagger U = I$. It keeps lengths, so probabilities still add up to 1.
+- Hermitian: $A = A^\dagger$. Real eigenvalues, so it can describe a measured quantity.
+- A Hermitian matrix is the sum of its eigenvalues times projectors.
+- $e^{-iHt}$ is unitary whenever $H$ is Hermitian.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| Forgetting the conjugation in an inner product | `np.vdot(a, b)`, not `np.dot` |
+| $AB = BA$ | true only if they commute |
+| `A * B` for a matrix product in NumPy | `A @ B` |
+
 ## Challenge questions
 
 **1.** Show that a matrix that preserves the norm of every vector, $\lVert Uv\rVert = \lVert v\rVert$, also preserves inner products, and is therefore unitary.
@@ -604,3 +700,21 @@ print("pi pulse on resonance: t =", np.pi / Omega)
 - **Tensor-network decompositions** replace $2^n$-dimensional vectors by networks of small tensors. They are the strongest classical competitors for simulating weakly entangled quantum systems (Module 33).
 
 **Read next.** Nielsen and Chuang, Section 2.1. Axler, *Linear Algebra Done Right* (Chapters 6–7, on inner-product spaces and the spectral theorem). Horn and Johnson, *Matrix Analysis*, for unitary similarity and normal matrices.
+
+## Five books, one chapter
+
+:::merge
+all: Vectors, inner products, unitary and Hermitian matrices, eigenvalues. Learn these well and the rest is application.
+wong | introduces each idea only when a qubit needs it.
+hidary | puts the mathematics in three chapters of its own at the end of the book, with a self-test at the beginning.
+nc | compresses all of it into one section, up to singular values and the polar decomposition (section 2.8 here).
+gentle | builds up linear transformations together with Dirac's notation, and compares them with ordinary probability in an appendix.
+differ: Some books teach mathematics first, others along the way. This module does it first, but every example is already a quantum one. If you know linear algebra, take the exercises and move on.
+:::
+
+**Further reading on this topic**
+
+:::books
+mermin | Appendix A | Vector spaces in a few pages
+axler | Chapters 5 to 7 | Linear algebra for its own sake, very clearly
+:::

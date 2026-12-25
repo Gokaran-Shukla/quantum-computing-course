@@ -4,9 +4,19 @@ part: Part III · Quantum Algorithms
 focus: ★★★ Core
 time: 8 h
 summary: The subroutine behind factoring, quantum chemistry and linear algebra. The Hadamard test; phase kickback from controlled powers U^(2^k); the full phase estimation circuit and its inverse QFT; exact phases versus the general case, the outcome distribution and the 8/π² guarantee; how many qubits buy how many bits with what confidence; what happens when the input is not an eigenvector (phase estimation as a measurement of U, and projection onto eigenstates); the cost of controlled powers; and single-ancilla iterative phase estimation with Heisenberg scaling. Project - the ground-state energy of the hydrogen molecule by phase estimation, with the full circuit, the analytic distribution, and an iterative single-ancilla version.
+tag: Read the phase of a rotation, bit by bit: the engine inside Shor's algorithm and quantum chemistry.
+first: 1,2,3
 ---
 
 Quantum phase estimation (QPE) answers one question: given a unitary $U$ and an eigenvector $\ket u$ with $U\ket u = e^{2\pi i\varphi}\ket u$, what is $\varphi$? That question is surprisingly universal. Factoring is phase estimation of a modular-multiplication unitary (Module 16). Molecular energies are phases of $e^{-iHt}$ (Modules 19 and 30). Solving linear systems uses phase estimation to invert a matrix's eigenvalues (Module 20). If you understand one algorithm in depth, make it this one.
+
+:::start
+plain: A clock hand turns at an unknown speed. If you look after 1, 2, 4, 8 … steps, each look gives you one more digit of the speed. Phase estimation does that with a quantum gate.
+can: run phase estimation and read the result
+can: choose the number of qubits for an accuracy
+can: say what happens if the input isn't an eigenstate
+words: phase estimation, eigenphase, Hadamard test, controlled gate, ancilla, Heisenberg limit, eigenvector
+:::
 
 ## 15.1 The Hadamard test
 
@@ -244,6 +254,77 @@ for t in (1, 3, 6, 10):
 - `bits[k] << (t - k)` reassembles $m = \sum_k\varphi_k2^{t-k}$.
 :::
 
+## 15.6 A gradient with one question: Jordan's algorithm
+
+Phase kickback and the inverse QFT can do more than find eigenvalues. Stephen Jordan showed in 2005 that they find the **gradient** of a function, all $d$ components at once, with a *single* call of the function. Classically you need at least $d+1$ calls, one for each direction.
+
+The idea fits on three lines. Near a point, a smooth function is linear: $f(x)\approx f(0) + g\cdot x$. Put each coordinate into a superposition over a small grid of $N$ points, and let the function appear as a phase:
+
+$$\frac1{\sqrt{N^d}}\sum_x e^{2\pi i\,g\cdot x}\ket{x_1}\cdots\ket{x_d} = \bigotimes_{j=1}^d\Big(\frac1{\sqrt N}\sum_{x_j}e^{2\pi ig_jx_j}\ket{x_j}\Big).$$
+
+A linear phase splits into a **product**, and each factor is exactly what the inverse QFT turns into the number $g_j$. So $d$ inverse QFTs read off the whole gradient.
+
+**The fine print.** The function must be given as a phase, coherently, which costs more than one ordinary evaluation. Curvature disturbs the result. For smooth functions, the improved algorithm by Gilyén, Arunachalam and Wiebe needs about $\sqrt d/\epsilon$ calls: a quadratic speed-up, not an exponential one. In the survey of Dalzell and others this appears as a building block for optimisation.
+
+:::quiz single
+Why does the algorithm need only one QFT per coordinate, and no QFT on the whole $N^d$-dimensional space?
+- [ ] The coordinates are entangled
+- [x] The phase $e^{2\pi ig\cdot x}$ factorises into one phase per coordinate
+- [ ] The gradient has only one component
+- [ ] Because $N$ is a power of two
+> A sum in the exponent is a product of exponentials. A curvature term such as $x_1x_2$ would couple the registers.
+:::
+
+:::exercise Two slopes at once
+Write `gradient(phase, N)`: `phase(x, y)` returns the number $\varphi$ with which the state $\ket x\ket y$ gets the factor $e^{2\pi i\varphi}$, for integer $0\le x,y<N$. For a linear function $\varphi = (g_1x+g_2y)/N$ with integers $g_1, g_2$, return $(g_1\bmod N,\ g_2\bmod N)$ from the *most probable* measurement result. Build the state as an $N\times N$ array, call `phase` on each entry once, and use an inverse QFT along each axis.
+:::hint Hint
+The inverse QFT with $e^{-2\pi ijk/N}/\sqrt N$ is `np.fft.fft(..., norm="ortho")`.
+:::
+
+```python starter
+import numpy as np
+
+def gradient(phase, N):
+    g1 = N * (phase(1, 0) - phase(0, 0))
+    return int(round(g1)) % N, 0
+```
+
+```python solution
+import numpy as np
+
+def gradient(phase, N):
+    state = np.array([[np.exp(2j * np.pi * phase(x, y)) for y in range(N)] for x in range(N)]) / N
+    state = np.fft.fft(state, axis=0, norm="ortho")
+    state = np.fft.fft(state, axis=1, norm="ortho")
+    k = np.argmax(np.abs(state) ** 2)
+    return int(k // N), int(k % N)
+```
+
+```python tests
+check(gradient(lambda x, y: (3 * x + 5 * y) / 8, 8) == (3, 5), "slopes 3 and 5")
+check(gradient(lambda x, y: 0.123 + (-2 * x + 7 * y) / 16, 16) == (14, 7), "a constant doesn't matter, and -2 = 14 mod 16")
+check(gradient(lambda x, y: (4 * x + 1.2 * y + 0.01 * x * y) / 16, 16) == (4, 1), "a non-integer slope and a little curvature: the nearest value")
+```
+
+**Line by line.** The constant part of $\varphi$ is a global phase and disappears. After the first FFT the amplitude is concentrated on $x = g_1$ for each $y$, after the second on $y = g_2$. The starter uses finite differences: right for one component, but it needs a further call for each additional one.
+:::
+
+## This module on one page
+
+- $U\ket u = e^{2\pi i\varphi}\ket u$: the wanted number is $\varphi$.
+- $t$ ancillas give $t$ bits, with success probability at least $4/\pi^2$ for the nearest value.
+- One extra digit of accuracy doubles the running time.
+- A superposition of eigenstates gives a random one of the eigenphases, with the right probabilities.
+- With one ancilla used repeatedly, you save qubits but not gates.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "It finds the ground state" | it needs a state with enough overlap |
+| $\varphi$ and $\varphi+1$ | the phase is defined only modulo 1 |
+| Counting $U^{2^k}$ as one gate | the cost lies there |
+
 ## Challenge questions
 
 **1.** Show that for $\varphi = m/2^t + \delta$ with $|\delta|\le 2^{-t-1}$, the probability of the outcome $m$ is at least $4/\pi^2$.
@@ -391,3 +472,22 @@ for t in (8, 10, 12):
 - **Quantum metrology** uses phase estimation with entangled probes to measure physical phases (fields, frequencies) at the Heisenberg limit, including in gravitational-wave detectors with squeezed light.
 
 **Read next.** Nielsen and Chuang, Section 5.2. Kitaev, "Quantum measurements and the abelian stabilizer problem" (1995). Dobšíček, Johansson, Shumeiko and Wendin, "Arbitrary accuracy iterative quantum phase estimation algorithm using a single ancillary qubit", *Phys. Rev. A* 76 (2007). Aspuru-Guzik et al., "Simulated quantum computation of molecular energies", *Science* 309 (2005).
+
+## Five books, one chapter
+
+:::merge
+all: Controlled powers write a phase into ancillas, and the inverse QFT reads it.
+nc | analyses success probability and number of qubits exactly.
+wong | calls it eigenvalue estimation and calculates several examples.
+hidary | shows it beside VQE, as the method for the time after noisy machines.
+survey | compares the modern variants and their constants, and lists gradient estimation (section 15.6 here) as a relative.
+gentle | reaches it only by way of Shor's algorithm and its generalisations.
+differ: Textbooks draw the version with many ancillas. In the laboratory, and in serious cost estimates, one uses variants with a single ancilla or with qubitization.
+:::
+
+**Further reading on this topic**
+
+:::books
+linlin | Chapters 3 and 4 | Phase estimation for scientific computing, free
+kitaev | Chapter 13 | The original point of view
+:::

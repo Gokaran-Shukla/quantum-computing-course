@@ -1,6 +1,6 @@
 ## How this course is organised
 
-**34 modules in seven parts** take you from complex numbers to the research frontier. Every module has the same shape:
+**39 modules in eight parts** take you from complex numbers to the research frontier. Every module has the same shape:
 
 1. **Lessons** with the mathematics written out in full, interactive circuits you can edit, and Python you can run in the page.
 2. **Quizzes** after each idea: single-answer and multiple-answer questions, each with an explanation of every option.
@@ -18,6 +18,11 @@
 | V · Near-term algorithms | 26–28 | Run VQE, QAOA and quantum machine learning, and judge honestly when they help |
 | VI · Chemistry and materials | 29–31 | Map fermions to qubits, compute molecular energies, and simulate spin and Hubbard models |
 | VII · Hardware, complexity, practice | 32–34 | Understand how qubits are built, what quantum computers can and cannot do efficiently, and ship an end-to-end project on Qiskit, Cirq or PennyLane |
+| VIII · The complete picture | 35–39 | Explain classical computing and its limits, measure and compress quantum information, compute without gates, count the costs of an application to the end, and design networks and sensors |
+
+**New to quantum computing? Take the short way first.** Open the contents of a module and choose *First reading only*: the advanced sections fold away. Every module begins with "In plain words" and ends with one page to review. Tap any dotted word to see what it means. If you've never met logic gates or big-O notation, read Module 35 first; it needs nothing from the others.
+
+**Five books in one.** Each module closes with a comparison of what five standard books say about its topic. The page [Five books, one course](five-books.html) shows where each of their chapters is taught.
 
 ## Study plans
 
@@ -26,7 +31,8 @@
 | **Full course** | 8–10 h a week, about 9 months | Every module in order, every exercise and project |
 | **Algorithms track** | 6 h a week, 4 months | 01–09, 10, 13–17, 19, 21, 23, 33 |
 | **Quantum simulation for chemistry and materials** | 6 h a week, 4 months | 01–08, 14–15, 19, 21–22, 26, 29–31, 25, 34 |
-| **Quantum information and cryptography** | 5 h a week, 3 months | 01–08, 10–12, 21–24, 33 |
+| **Quantum information and cryptography** | 5 h a week, 4 months | 01–08, 10–12, 21–24, 33, 36, 39 |
+| **Judging applications** | 5 h a week, 3 months | 01–08, 14–17, 24, 28, 33, 35, 38 |
 | **Exam revision** | 2 weeks | The quizzes in the Practice Arena (review deck), the cheat sheet, and the challenge questions |
 
 **Prerequisites.** High-school algebra and trigonometry, and some programming in any language. Module 02 teaches the linear

@@ -4,9 +4,19 @@ part: Part I · Foundations
 focus: ★★★ Core
 time: 8 h
 summary: How information gets out of a quantum computer. The measurement postulate and the collapse of the state; measuring in any basis by rotating first; observables, their expectation values and variances; measuring Pauli strings and parities; measuring part of a register and the state left behind; estimating expectation values from a finite number of shots and the 1/√N law; the uncertainty principle and complementary bases; telling non-orthogonal states apart (Helstrom) and generalised measurements (POVMs); mid-circuit measurement and the principle of deferred measurement. Project - single-qubit state tomography by linear inversion and maximum likelihood, with an error analysis.
+tag: What you get when you look, what it costs, and how often you have to repeat it.
+first: 1,2,3,4,5
 ---
 
 Measurement is the only way information leaves a quantum computer, and it is the step that makes quantum mechanics feel strange: it is random, it disturbs the state, and the outcome depends on what you choose to measure. This module states the rules precisely and turns them into tools: rotating into a measurement basis, measuring parities, estimating expectation values to a target precision, and reconstructing an unknown state from measurement data.
+
+:::start
+plain: Asking a quantum system a question forces it to give one of the allowed answers, and afterwards it *is* in the state that fits the answer. You can't ask twice and get the original back.
+can: calculate probabilities and the state after a measurement
+can: measure in any basis
+can: estimate how many repetitions you need
+words: Born rule, collapse, observable, shot, POVM, uncertainty principle, statistical error, projective measurement
+:::
 
 ## 5.1 The measurement postulate
 
@@ -391,6 +401,95 @@ In the circuit above, which outcomes $c_0c_1$ occur?
 > Qubit 0 gives a random bit. If it is 1, qubit 1 is flipped to 1; otherwise it stays 0. The bits are perfectly correlated, the same statistics as measuring the Bell state made by the CNOT that the deferred-measurement principle substitutes.
 :::
 
+## 5.9 A watched pot: the quantum Zeno effect
+
+Let a qubit turn slowly from $\ket0$ to $\ket1$. If you leave it alone, it arrives. If you measure it again and again on the way, it hardly moves. This isn't a joke: it follows from the Born rule in two lines.
+
+Split a rotation by $\pi$ into $n$ steps of $\pi/n$. After one step the probability of still finding $\ket0$ is $\cos^2\tfrac\pi{2n}$, and then the state *is* $\ket0$ again. So
+
+$$P(\text{still }0\text{ after all }n) = \Big(\cos^2\frac\pi{2n}\Big)^n \approx 1 - \frac{\pi^2}{4n}\ \longrightarrow\ 1 .$$
+
+For short times the probability of a change grows like $t^2$, not like $t$. Halving the time between two looks quarters the chance of a jump in each, so frequent looking wins.
+
+:::composer n=1 panels=probs,bloch,code panel=probs
+qreg q[1]; creg c[1];
+ry(pi/4) q[0];
+ry(pi/4) q[0];
+ry(pi/4) q[0];
+ry(pi/4) q[0];
+:::
+
+*Without measurements the four quarter turns add up to a flip. Insert a measurement after each step and the probability of ending in $\ket1$ falls.*
+
+**It's used in earnest.** Error correction asks again and again "has an error happened?", and so keeps small errors from growing (Module 23). With a clever arrangement you can even find out whether an absorbing object is in a beam *without* a photon hitting it: the Elitzur–Vaidman "bomb test". The object acts as the observer that freezes the photon.
+
+:::quiz single
+A radioactive atom decays exponentially: the probability grows like $t$ for small $t$. Would constant observation stop it?
+- [ ] Yes, as with every quantum system
+- [x] In practice no: the effect needs the $t^2$ behaviour, which for such a decay lasts only for an unmeasurably short time
+- [ ] Only if you look with your own eyes
+- [ ] It would decay faster at first and then stop
+> With $p\propto t$, $n$ looks at intervals $t/n$ give the same total. No gain.
+:::
+
+:::exercise Zeno in numbers
+Write `survival(theta, n)`: the probability that a qubit starting in $\ket0$ is found in $\ket0$ at **every one** of $n$ measurements, when a total rotation $R_y(\theta)$ is split into $n$ equal steps with a measurement after each. Then write `looks_needed(theta, p)`: the smallest $n$ for which the survival probability is at least $p$.
+
+```python starter
+import numpy as np
+
+def survival(theta, n):
+    return np.cos(theta / 2) ** 2
+
+def looks_needed(theta, p):
+    return 1
+```
+
+```python solution
+import numpy as np
+
+def survival(theta, n):
+    return np.cos(theta / (2 * n)) ** (2 * n)
+
+def looks_needed(theta, p):
+    n = 1
+    while survival(theta, n) < p:
+        n += 1
+    return n
+```
+
+```python tests
+import numpy as np
+from qc import Ry, ket
+check_close(survival(np.pi, 1), 0, "one look: it has flipped")
+check_close(survival(np.pi, 2), 0.25, "two looks: 1/4")
+check_close(looks_needed(np.pi, 0.9), 24, "24 looks keep it with 90 %")
+psi, p = ket("0"), 1.0
+for _ in range(7):
+    psi = Ry(1.3 / 7) @ psi
+    p *= abs(psi[0]) ** 2; psi = ket("0")
+check_close(survival(1.3, 7), p, "agrees with a step-by-step simulation")
+```
+
+**Line by line.** $R_y(\alpha)$ leaves the amplitude $\cos\tfrac\alpha2$ on $\ket0$. With $\alpha = \theta/n$ the probability per step is $\cos^2\tfrac\theta{2n}$, and the $n$ independent successes multiply. The approximation $1-\theta^2/4n$ predicts $n\approx\pi^2/0.4\approx 25$, close to the exact 24.
+:::
+
+## This module on one page
+
+- $p(k) = |\braket k\psi|^2$, and afterwards the state is $\ket k$.
+- To measure in another basis, rotate first, then measure in $Z$.
+- The error of an average falls like $1/\sqrt{\text{shots}}$: ten times better costs a hundred times more.
+- Non-commuting observables can't both be sharp.
+- Measuring one qubit of an entangled pair changes what you know about the other.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| Reading amplitudes from one shot | one shot gives one bit string |
+| "The state had the value all along" | not in general (Module 11) |
+| Forgetting to renormalise after a partial measurement | divide by the square root of the probability |
+
 ## Challenge questions
 
 **1.** Show that no measurement on one copy of an unknown qubit can determine its state, even in principle. How many copies do you need to estimate its Bloch vector to precision $\epsilon$?
@@ -518,3 +617,21 @@ plt.show()
 - **Quantum metrology** uses entangled probes to reach the Heisenberg limit $1/N$ instead of the shot-noise limit $1/\sqrt N$. Noise usually destroys that advantage, and finding robust schemes (with error correction for sensing) is open.
 
 **Read next.** Nielsen and Chuang, Sections 2.2.3–2.2.6. Peres, *Quantum Theory: Concepts and Methods*, Chapter 9 (POVMs). Helstrom, *Quantum Detection and Estimation Theory*. Huang, Kueng and Preskill, "Predicting many properties of a quantum system from very few measurements", *Nature Physics* 16 (2020).
+
+## Five books, one chapter
+
+:::merge
+all: The Born rule, projection, and repeated runs: that's the only way in which information leaves a quantum computer.
+nc | formulates measurement in three levels of generality: operators, projectors, POVMs.
+gentle | devotes a chapter to measuring *several* qubits, the point where most beginners stumble.
+wong | works out small cases by hand, including different bases.
+hidary | connects the postulate with what a program returns: counts.
+differ: The older books call a measurement an axiom about "states before and after". Programs return only counts. Section 5.5 here links the two with error bars, which most textbooks leave out.
+:::
+
+**Further reading on this topic**
+
+:::books
+wiseman | Chapter 1 | Generalised and continuous measurements
+mermin | Chapter 1 | Measurement gates, explained with care
+:::

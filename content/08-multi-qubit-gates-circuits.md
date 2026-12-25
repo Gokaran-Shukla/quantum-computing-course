@@ -4,9 +4,19 @@ part: Part I · Foundations
 focus: ★★★ Core
 time: 10 h
 summary: How qubits interact. The CNOT gate, its truth table, phase kickback, and how it propagates Pauli operators; reversing a CNOT with Hadamards; controlled-U gates, why a controlled "global" phase is not global, and building any controlled-U from two CNOTs; CZ and controlled phases; SWAP from three CNOTs; the Toffoli gate and its seven-T decomposition; multi-controlled gates with ancillas; reversible classical computing, bit oracles, phase oracles and uncomputation; and the cost measures of circuits (width, depth, gate counts). Project - a reversible ripple-carry adder (Cuccaro) built from Toffolis and CNOTs, verified on every input and run on superpositions.
+tag: Gates that let qubits talk to each other, and circuits built from them.
+first: 1,2,3,5,6
 ---
 
 One-qubit gates can only rotate each qubit on its own sphere; nothing interesting happens until qubits interact. This module introduces the two-qubit and three-qubit gates, the identities that compilers use to rewrite them, and the key idea that connects quantum circuits to ordinary computation: **any classical function can be computed reversibly**, and then run on a superposition of inputs.
+
+:::start
+plain: One-qubit gates are soloists. The CNOT gate is the first duet: the second qubit flips only if the first one is 1. With this duet and the soloists you can play every piece there is.
+can: use CNOT, CZ, SWAP and Toffoli
+can: turn a classical function into a reversible circuit
+can: count width, depth and gates
+words: CNOT gate, controlled gate, Toffoli gate, oracle, uncomputation, circuit depth, ancilla, phase kickback
+:::
 
 ## 8.1 The CNOT gate
 
@@ -360,6 +370,98 @@ You compute $f(x)$ into an output qubit but leave a garbage register holding $g(
 
 Different goals trade these against each other: ancillas reduce depth (the V-chain versus the ancilla-free Toffoli ladder), and more depth can save qubits.
 
+## 8.7 The swap test: comparing two unknown states
+
+You have two unknown states, $\ket a$ and $\ket b$, and want to know how similar they are. You can't read their amplitudes. But one extra qubit and a controlled SWAP will answer:
+
+1. Prepare the ancilla in $\ket+$ with a Hadamard gate.
+2. SWAP the two registers, controlled by the ancilla.
+3. Apply a Hadamard gate to the ancilla and measure it.
+
+$$P(0) = \frac{1 + |\braket ab|^2}2 .$$
+
+Before the last Hadamard the state is $\tfrac1{\sqrt2}(\ket0\ket a\ket b + \ket1\ket b\ket a)$. The last Hadamard lets the two branches interfere. If $a = b$ they're identical, and the ancilla always shows 0. If $a\perp b$ they can't interfere at all, and the result is a coin toss.
+
+```python
+import numpy as np
+from qc import Circuit, controlled, SWAP, kron, ket, H, apply_gate
+
+def swap_test_p0(a, b):
+    psi = kron(ket("0"), a, b)
+    psi = apply_gate(psi, H, [0])
+    psi = apply_gate(psi, controlled(SWAP), [0, 1, 2])
+    psi = apply_gate(psi, H, [0])
+    return np.sum(np.abs(psi[:4]) ** 2)
+
+for name in ("0", "+", "1"):
+    print(f"|0> against |{name}>: P(0) = {swap_test_p0(ket('0'), ket(name)):.3f},  overlap^2 = {abs(np.vdot(ket('0'), ket(name)))**2:.3f}")
+```
+
+**What it's good for:** comparing results of two quantum programs, measuring the purity of a mixed state (compare it with a second copy of itself), and quantum fingerprints, which decide whether two very long texts are equal by exchanging exponentially short quantum messages. **What it costs:** to know the overlap with accuracy $\epsilon$, about $1/\epsilon^2$ runs, each with fresh copies.
+
+:::quiz single
+A single swap test gives the result 1. What do you know?
+- [ ] The states are orthogonal
+- [x] The states aren't identical
+- [ ] The overlap is ½
+- [ ] Nothing at all
+> For identical states $P(1) = 0$, so a single 1 rules that out. A single 0 proves nothing: even orthogonal states give it half of the time.
+:::
+
+:::exercise The cheap version
+For two *single-qubit* registers no ancilla is needed: apply CNOT (first qubit controls), then H on the first qubit, and measure both. The overlap is $P(00)+P(01)+P(10)-P(11)$. Write `overlap2(a, b)`, which calculates $|\braket ab|^2$ from the probabilities of that circuit.
+
+```python starter
+import numpy as np
+from qc import kron, apply_gate, CX, H
+
+def overlap2(a, b):
+    p = np.abs(kron(a, b)) ** 2
+    return p[0] + p[3]
+```
+
+```python solution
+import numpy as np
+from qc import kron, apply_gate, CX, H
+
+def overlap2(a, b):
+    psi = apply_gate(kron(a, b), CX, [0, 1])
+    psi = apply_gate(psi, H, [0])
+    p = np.abs(psi) ** 2
+    return p[0] + p[1] + p[2] - p[3]
+```
+
+```python tests
+import numpy as np
+from qc import ket
+check_close(overlap2(ket("0"), ket("0")), 1, "equal states")
+check_close(overlap2(ket("+"), ket("-")), 0, "orthogonal states")
+rng = np.random.default_rng(3)
+def rand():
+    v = rng.normal(size=2) + 1j * rng.normal(size=2); return v / np.linalg.norm(v)
+pairs = [(rand(), rand()) for _ in range(5)]
+check_close([overlap2(a, b) for a, b in pairs], [abs(np.vdot(a, b)) ** 2 for a, b in pairs], "random complex states")
+```
+
+**Line by line.** CNOT and H turn the four Bell states into the four basis states: it's the Bell measurement of Module 10. SWAP has the eigenvalue $-1$ on exactly one of them, the singlet, which arrives at $\ket{11}$. So the sum with one minus sign is $\expval{\mathrm{SWAP}} = |\braket ab|^2$. For $n$-qubit registers, do this for each pair and multiply the signs.
+:::
+
+## This module on one page
+
+- CNOT flips the target if the control is 1. In the $\pm$ basis the roles are exchanged.
+- CZ is symmetric. SWAP is three CNOTs.
+- A function $f$ becomes the reversible map $\ket x\ket y\to\ket x\ket{y\oplus f(x)}$.
+- Clean up your scratch qubits, or they destroy the interference.
+- Count depth and two-qubit gates: they decide what a real machine can do.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "The control is never changed" | phase kickback changes it |
+| Copying a state with CNOT | it copies basis states and entangles the others |
+| Leaving garbage in ancillas | uncompute |
+
 ## Challenge questions
 
 **1.** Show that no circuit of CNOTs alone can create the state $\ket+$ from $\ket0$, and that CNOT circuits only ever permute basis states.
@@ -494,3 +596,21 @@ for j in np.nonzero(abs(out) > 1e-9)[0]:
 - **Phase-polynomial and ZX-calculus optimisation** of CNOT+T circuits reduces T-counts and CNOT-counts substantially; the best methods combine algebraic rewriting with search.
 
 **Read next.** Nielsen and Chuang, Sections 4.3 and 3.2.5. Barenco et al., "Elementary gates for quantum computation", *Phys. Rev. A* 52 (1995). Cuccaro et al., "A new quantum ripple-carry addition circuit" (2004). Bennett, "Logical reversibility of computation", *IBM J. Res. Dev.* 17 (1973).
+
+## Five books, one chapter
+
+:::merge
+all: CNOT plus one-qubit gates, reversible logic, and clean ancillas.
+nc | builds controlled operations systematically, up to many controls.
+gentle | gives reversible computing a whole chapter with a small language and complete arithmetic circuits.
+wong | builds adders twice, classical and quantum, side by side.
+hidary | collects the core circuits in a table and shows them in code.
+differ: Rieffel and Polak write programs, Nielsen and Chuang draw circuits, Hidary writes Python. They describe the same operations, and it's good practice to translate between them.
+:::
+
+**Further reading on this topic**
+
+:::books
+mermin | Chapter 2 | Why garbage must be removed
+barenco | the whole paper | Multi-controlled gates from two-qubit gates
+:::

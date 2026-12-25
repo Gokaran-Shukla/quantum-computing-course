@@ -4,9 +4,19 @@ part: Part I · Foundations
 focus: ★★★ Core
 time: 9 h
 summary: The resource that makes quantum computing quantum. Entangled versus product states; the four Bell states and the two-gate circuit that makes them; correlations that look identical in every basis; the Schmidt decomposition (computed with the SVD), Schmidt rank and the reduced state of a subsystem; entanglement entropy and concurrence; three-qubit entanglement and why GHZ and W states are fundamentally different; monogamy; what local operations and classical communication can and cannot do; and whether entanglement is necessary for quantum speed-ups. Project - an entanglement analyser: the Page curve of random states, Wootters' concurrence for mixed states, and monogamy in GHZ and W states.
+tag: Particles that share one state: what entanglement is, how much of it there is, and what it's good for.
+first: 1,2,3,5
 ---
 
 Entanglement is the property Schrödinger called "*the* characteristic trait of quantum mechanics". Two entangled qubits have no states of their own, only a joint state, and measurements on them show correlations that no classical mechanism can produce (Module 11). For computing, entanglement is what lets $n$ qubits explore a $2^n$-dimensional space: a computation that never entangles its qubits can be simulated efficiently on a classical computer.
+
+:::start
+plain: Take two dice that always show the same number, wherever they are. You could arrange that with a trick beforehand. Entangled qubits agree even when both players decide at the last moment *which question* to ask. No trick prepared beforehand can do that.
+can: recognise and create the Bell states
+can: measure how entangled a pair is
+can: say what entanglement can't do
+words: entanglement, Bell state, Schmidt decomposition, entanglement entropy, GHZ state, W state, monogamy, LOCC
+:::
 
 ## 7.1 Entangled states and the Bell basis
 
@@ -362,6 +372,80 @@ check_close(purity(partial_trace(w_state(4), keep=[0])), 1 - 2 * 3 / 16, "a qubi
 - For the reduced purity test: a qubit of $W_n$ is in $\ket1$ with probability $p = 1/n$ and is diagonal, so its purity is $(1-p)^2 + p^2 = 1 - 2(n-1)/n^2$.
 :::
 
+## 7.7 Which entangled state can become which? Majorisation
+
+Alice and Bob share $\ket\psi$, and would rather have $\ket\phi$. They may do anything in their own laboratories and talk on the phone (LOCC). When is it possible with certainty? Michael Nielsen found a surprisingly simple answer in 1999, and it depends only on the squared Schmidt coefficients.
+
+Sort them from large to small, $\lambda_1\ge\lambda_2\ge\dots$ for $\psi$ and $\mu_1\ge\mu_2\ge\dots$ for $\phi$. Then
+
+$$\ket\psi\to\ket\phi\ \text{is possible}\iff \lambda_1+\dots+\lambda_k\ \le\ \mu_1+\dots+\mu_k\quad\text{for every }k .$$
+
+One says that $\mu$ **majorises** $\lambda$. In words: the coefficients may become *more unequal*, never more equal. Equal coefficients mean maximal entanglement, so a Bell pair can be turned into any two-qubit state, and never the other way round.
+
+With more than two levels something new happens: there are pairs of states where **neither** can be turned into the other. So entanglement isn't a single number. The entropy is the right measure only for many copies at once.
+
+:::quiz single
+Squared Schmidt coefficients $\lambda = (0.5, 0.25, 0.25)$ and $\mu = (0.4, 0.4, 0.2)$. Which transformation is possible with certainty?
+- [ ] $\lambda\to\mu$
+- [ ] $\mu\to\lambda$
+- [ ] Both
+- [x] Neither
+> The partial sums are 0.5, 0.75, 1 and 0.4, 0.8, 1. The first is larger for $\lambda$, the second for $\mu$.
+:::
+
+:::exercise Can it be done?
+Write `convertible(psi, phi, dA, dB)`: True if $\ket\psi$ can be turned into $\ket\phi$ by LOCC with certainty. Both are vectors on a system of dimension $d_A\cdot d_B$. Allow a tolerance of $10^{-9}$.
+
+```python starter
+import numpy as np
+
+def convertible(psi, phi, dA, dB):
+    ent = lambda v: -sum(p * np.log2(p) for p in np.linalg.svd(v.reshape(dA, dB))[1] ** 2 if p > 1e-12)
+    return bool(ent(psi) >= ent(phi) - 1e-9)
+```
+
+```python solution
+import numpy as np
+
+def convertible(psi, phi, dA, dB):
+    def sums(v):
+        p = np.linalg.svd(np.asarray(v).reshape(dA, dB), compute_uv=False) ** 2
+        return np.cumsum(np.sort(p)[::-1])
+    return bool(np.all(sums(psi) <= sums(phi) + 1e-9))
+```
+
+```python tests
+import numpy as np
+from qc import bell, ket
+def st(*p):
+    return np.diag(np.sqrt(np.array(p))).reshape(-1)
+check(convertible(bell(0), ket("00"), 2, 2), "a Bell pair can become a product state")
+check(not convertible(ket("00"), bell(0), 2, 2), "but not the other way round")
+check(convertible(bell(0), st(0.9, 0.1), 2, 2), "a Bell pair can become any two-qubit state")
+a, b = st(0.5, 0.25, 0.25), st(0.4, 0.4, 0.2)
+check(not convertible(a, b, 3, 3) and not convertible(b, a, 3, 3), "an incomparable pair")
+check(convertible(st(0.4, 0.3, 0.3), a, 3, 3), "a comparable pair")
+```
+
+**Line by line.** The SVD of the coefficient matrix gives the Schmidt coefficients, and squaring gives probabilities. `cumsum` of the sorted list makes the partial sums. The starter compares entropies, which is right for many copies but wrong for one: it claims that the incomparable pair can be converted.
+:::
+
+## This module on one page
+
+- Entangled: the state can't be written as $\ket a\otimes\ket b$.
+- H and CNOT make a Bell pair.
+- Each half of a Bell pair alone looks completely random.
+- The Schmidt decomposition shows how entangled two parts are. The entropy measures it in ebits.
+- GHZ is all-or-nothing and fragile, W is robust.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "Measuring here sends a signal there" | the far side sees the same statistics |
+| "Correlated, so entangled" | classical correlation exists as well |
+| "Entanglement is shared by three as strongly as by two" | monogamy limits it |
+
 ## Challenge questions
 
 **1.** Show that $(U\otimes\bar U)\ket{\Phi^+} = \ket{\Phi^+}$ for every unitary $U$, using $\ket{\Phi^+} = \tfrac1{\sqrt2}\sum_i\ket i\ket i$ and the "transpose trick" $(A\otimes I)\ket{\Phi^+} = (I\otimes A^T)\ket{\Phi^+}$.
@@ -505,3 +589,21 @@ This is the quantitative version of "GHZ and W are different kinds of entangleme
 - **Multipartite entanglement classification** for four or more qubits has infinitely many SLOCC classes; useful invariants, witnesses and resource theories are still being developed.
 
 **Read next.** Nielsen and Chuang, Section 2.5 and Chapter 12.5. Horodecki, Horodecki, Horodecki and Horodecki, "Quantum entanglement", *Rev. Mod. Phys.* 81 (2009). Page, "Average entropy of a subsystem", *Phys. Rev. Lett.* 71 (1993).
+
+## Five books, one chapter
+
+:::merge
+all: Entanglement is a resource that you can create, measure, use up, but not create from a distance.
+gentle | classifies entangled states carefully, also for more than two qubits, and separates entanglement from mere correlation.
+nc | gives the Schmidt decomposition early and returns in its last chapter with majorisation and distillation (section 7.7 here).
+wong | explains monogamy in a short section that is worth reading by itself.
+hidary | introduces it on the first pages, together with superposition, as one of the two pillars.
+differ: Beginners' texts say "entangled or not". The advanced ones ask "how much, and for what purpose". From three parties on, no single number is enough.
+:::
+
+**Further reading on this topic**
+
+:::books
+wilde | Chapters 3 and 19 | Entanglement as a resource, with proofs
+preskill | Chapters 2 and 4 | Lecture notes, free and deep
+:::

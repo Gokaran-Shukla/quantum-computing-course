@@ -4,9 +4,19 @@ part: Part VI · Simulating Physics, Chemistry and Materials
 focus: ★★★ Core
 time: 10 h
 summary: The application that motivates much of the field, from first principles. The electronic structure problem and the Born–Oppenheimer approximation; basis sets, Hartree–Fock and correlation energy; why full configuration interaction is exponential and what coupled cluster, DMRG and quantum Monte Carlo achieve; building qubit Hamiltonians from molecular integrals; phase estimation for energies, initial-state overlap and the orthogonality catastrophe; the cost of fault-tolerant chemistry (qubitization, double factorisation, tensor hypercontraction) and its flagship targets (FeMoco, P450, battery materials); early fault-tolerant energy estimation; and where a quantum advantage in chemistry may or may not lie. Project - the hydrogen molecule from scratch: STO-3G Gaussian integrals, Hartree–Fock, the 15-term qubit Hamiltonian, VQE and exact diagonalisation along the full dissociation curve.
+tag: Compute what molecules do: the application that everybody hopes for.
+first: 1,2,3
 ---
 
 Chemistry is quantum mechanics: bond energies, reaction barriers, colours, catalysis and magnetism all follow from the Schrödinger equation of electrons and nuclei. The equation is known; solving it accurately is exponentially hard in general. As Dirac observed in 1929, the laws needed for the whole of chemistry are known; the difficulty is that applying them exactly leads to equations far too complicated to solve. Quantum computers are the first machines whose state space grows the same way as the problem's.
+
+:::start
+plain: Whether two molecules react depends on tiny differences of energy, like the weight of a captain measured by weighing the ship with and without him. Classical approximations are often good enough. Where they fail, a quantum computer might help.
+can: go from a molecule to a qubit Hamiltonian
+can: say what "chemical accuracy" means
+can: explain which molecules are hard, and why
+words: electronic structure, Hartree–Fock method, correlation energy, active space, basis set, chemical accuracy, molecular orbital
+:::
 
 ## 30.1 The electronic structure problem
 
@@ -101,6 +111,103 @@ Which statements about quantum chemistry on quantum computers are correct?
 - **Dynamics and spectroscopy**: time evolution with Hamiltonian simulation gives spectra (absorption, NMR, X-ray), reaction dynamics and non-adiabatic processes, where classical methods struggle even for small systems.
 - **Excited states and properties**: phase estimation from different initial states, and derivatives of energies for forces and geometry optimisation.
 - **Vibrational structure** and **electron–phonon** problems, which need bosonic encodings (Module 29).
+
+## 30.6 Forces, and other derivatives of the energy
+
+Chemists seldom want only the energy at one point. They want to know where the atoms move to, how a molecule vibrates, how it answers to a field. All of these are **derivatives of the energy**.
+
+You could calculate the energy at two nearby geometries and subtract. But the energies have statistical errors, and dividing by a small distance magnifies them. The **Hellmann–Feynman theorem** offers something better. For an exact eigenstate,
+
+$$\frac{dE}{d\lambda} = \bra{\psi}\frac{\partial H}{\partial\lambda}\ket\psi ,$$
+
+because the terms with $d\psi/d\lambda$ cancel (the norm stays 1). So the force is an *expectation value*: measure another set of Pauli terms on the state you've already prepared.
+
+**The fine print.** The theorem holds for exact eigenstates, and for variational states whose parameters are at a true minimum. If the basis functions move along with the atoms, there are extra terms, the *Pulay forces*. The same happens in density functional theory with atom-centred orbitals.
+
+```python
+import numpy as np
+from qc import pauli
+
+def H(lam):                                   # a small model with one parameter
+    return -pauli("ZZ") - lam * (pauli("XI") + pauli("IX"))
+
+def ground(lam):
+    e, v = np.linalg.eigh(H(lam)); return e[0], v[:, 0]
+
+lam, h = 0.7, 1e-4
+E, psi = ground(lam)
+dH = -(pauli("XI") + pauli("IX"))
+print("Hellmann-Feynman :", round((psi.conj() @ dH @ psi).real, 8))
+print("finite difference:", round((ground(lam + h)[0] - ground(lam - h)[0]) / (2 * h), 8))
+```
+
+:::quiz single
+You estimate $E(\lambda+h)$ and $E(\lambda-h)$, each with statistical error $\sigma$. What's the error of the finite difference for small $h$?
+- [ ] About $\sigma$
+- [ ] About $\sigma h$
+- [x] About $\sigma/(\sqrt2\,h)$: it grows without limit as $h\to0$
+- [ ] Zero
+> Two independent errors give $\sqrt2\sigma$, divided by $2h$. The expectation value of $\partial H/\partial\lambda$ doesn't have this problem.
+:::
+
+:::exercise A force from a state
+Write `slope(H, lam, psi, h=1e-5)`: the Hellmann–Feynman value, with $\partial H/\partial\lambda$ from the symmetric difference of the *matrices* (which have no noise). Then `second(H, lam)`: the second derivative of the ground-state energy by perturbation theory for an $H$ that is linear in $\lambda$: $E'' = 2\sum_{k>0}|\bra k\partial H\ket0|^2/(E_0-E_k)$.
+
+```python starter
+import numpy as np
+
+def slope(H, lam, psi, h=1e-5):
+    return 0.0
+
+def second(H, lam):
+    return 0.0
+```
+
+```python solution
+import numpy as np
+
+def slope(H, lam, psi, h=1e-5):
+    dH = (H(lam + h) - H(lam - h)) / (2 * h)
+    return np.vdot(psi, dH @ psi).real
+
+def second(H, lam):
+    dH = H(lam + 1) - H(lam)
+    e, v = np.linalg.eigh(H(lam))
+    m = v.conj().T @ dH @ v[:, 0]
+    return 2 * sum(abs(m[k]) ** 2 / (e[0] - e[k]) for k in range(1, len(e)))
+```
+
+```python tests
+import numpy as np
+from qc import pauli
+H = lambda g: -pauli("ZZI") - pauli("IZZ") - g * (pauli("XII") + pauli("IXI") + pauli("IIX")) - 0.05 * pauli("ZII")
+E = lambda g: np.linalg.eigvalsh(H(g))[0]
+g = 0.6; psi = np.linalg.eigh(H(g))[1][:, 0]
+check_close(slope(H, g, psi), (E(g + 1e-4) - E(g - 1e-4)) / 2e-4, "the slope of the ground-state energy", tol=1e-5)
+check_close(second(H, g), (E(g + 1e-3) - 2 * E(g) + E(g - 1e-3)) / 1e-6, "the curvature", tol=1e-3)
+check(second(H, g) < 0, "second-order perturbation always lowers a ground state")
+K = lambda t: np.cos(t) * pauli("X") + np.sin(t) * pauli("Z")
+check_close(slope(K, 0.4, np.linalg.eigh(K(0.4))[1][:, 0]), 0, "rotating a field costs no energy", tol=1e-6)
+```
+
+**Line by line.** The derivative of the matrix is exact for a linear dependence and harmless otherwise, since matrices carry no statistical noise. The second derivative (a polarisability or a force constant) needs the excited states: every term has a negative denominator, so the curvature of a ground-state energy in a linear parameter is never positive.
+:::
+
+## This module on one page
+
+- Nuclei stand still, electrons move: Born–Oppenheimer.
+- Hartree–Fock gets about 99 % of the energy. Chemistry lies in the rest.
+- Chemical accuracy: 1 kcal/mol ≈ 1.6 millihartree.
+- Hard: strong correlation, as in bond breaking and transition metals.
+- Phase estimation needs a good starting state.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "H₂ on a quantum computer proves the usefulness" | your telephone calculates it exactly |
+| A tiny basis with an exact method | the basis error may be larger than the correlation |
+| Forgetting the nuclear repulsion | it belongs to the total energy |
 
 ## Challenge questions
 
@@ -246,3 +353,20 @@ for R in (0.5, 0.8, 1.0, 1.4, 2.0, 2.5, 3.0, 4.0, 6.0):
 - **Materials and catalysis targets**: resource estimates for lithium-ion cathodes, nitrogen fixation and CO₂ reduction help choose the first problems worth a fault-tolerant machine.
 
 **Read next.** Szabo and Ostlund, *Modern Quantum Chemistry* (Dover). McArdle, Endo, Aspuru-Guzik, Benjamin and Yuan, "Quantum computational chemistry", *Rev. Mod. Phys.* 92, 015003 (2020). Bauer, Bravyi, Motta and Chan, "Quantum algorithms for quantum chemistry and quantum materials science", *Chem. Rev.* 120, 12685 (2020). Lee et al., "Evaluating the evidence for exponential quantum advantage in ground-state quantum chemistry", *Nature Communications* 14, 1952 (2023).
+
+## Five books, one chapter
+
+:::merge
+all: Chemistry is a natural goal, because nature calculates in the same way.
+survey | gives the clearest picture: which molecules, which method, how many qubits and gates, and which classical rivals.
+hidary | introduces the subject with simple molecules and code.
+nc | mentions it as an early hope.
+differ: Between a demonstration with four qubits and an industrial catalyst lie many orders of magnitude. The survey fills this gap with numbers, the introductions usually with words.
+:::
+
+**Further reading on this topic**
+
+:::books
+szabo | Chapters 3 and 4 | Hartree–Fock and configuration interaction
+helgaker | as a reference | Molecular Electronic-Structure Theory: everything, in depth
+:::

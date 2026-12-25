@@ -4,9 +4,19 @@ part: Part VI · Simulating Physics, Chemistry and Materials
 focus: ★★★ Core
 time: 9 h
 summary: How electrons get onto qubits. Identical particles and antisymmetry; Fock space, occupation numbers, creation and annihilation operators and their anticommutation relations; one- and two-body Hamiltonians and the Fermi–Hubbard model; the Jordan–Wigner transformation; parity and Bravyi–Kitaev encodings as linear codes over GF(2), and their locality trade-offs; symmetry tapering; free fermions, Slater determinants, Givens rotations and why non-interacting electrons are classically easy; and bosons. Project - the Fermi–Hubbard chain on 12 qubits: build it with Jordan–Wigner in sparse form, solve it in symmetry sectors, follow the Mott crossover in the double occupancy, and compare the Pauli weights of three encodings.
+tag: Teach qubits to behave like electrons.
+first: 1,2,3
 ---
 
 Molecules and materials are made of electrons, and electrons are fermions: swapping two of them flips the sign of the wavefunction. Qubits, in contrast, are distinguishable and their operators on different sites commute. Before a quantum computer can simulate chemistry or materials (Modules 30 and 31), the fermionic problem has to be translated into a qubit problem, preserving the signs. This module builds that translation from scratch.
+
+:::start
+plain: Electrons are extremely jealous of their seats: no two may share one, and if two change places, the whole wave gets a minus sign. Qubits know nothing of this. This module shows how to teach them.
+can: write creation and annihilation operators
+can: translate a fermion Hamiltonian into Pauli strings
+can: compare the common encodings
+words: fermion, second quantisation, creation operator, Jordan–Wigner transformation, Bravyi–Kitaev transformation, Pauli exclusion principle, Hubbard model, boson
+:::
 
 ## 29.1 Fermions and Fock space
 
@@ -152,6 +162,103 @@ check(abs(free_fermion_energy(-np.diag(np.ones(9), 1) - np.diag(np.ones(9), -1),
 
 Bosonic modes (phonons, photons, vibrational modes of molecules) have unbounded occupation numbers. On qubits they are truncated at some maximum $n_{\max}$ and encoded in binary ($\log_2(n_{\max}+1)$ qubits per mode, with non-local operators) or in unary/one-hot form ($n_{\max}+1$ qubits, with simpler operators). Error from truncation must be controlled, for instance for electron–phonon models, where large phonon numbers can matter. Hardware with native oscillators (superconducting cavities, trapped-ion motional modes) can represent bosons directly.
 
+## 29.6 The other way: first quantisation
+
+Second quantisation asks for every orbital: "occupied or empty?" That needs **one qubit per orbital**, no matter how few electrons there are. With $N$ orbitals and $\eta$ electrons one can also ask every *electron*: "which orbital are you in?" That's **first quantisation**:
+
+$$\text{qubits}\approx\eta\,\lceil\log_2N\rceil\qquad\text{instead of}\qquad N .$$
+
+| System | $\eta$ | $N$ | Second quantisation | First quantisation |
+|---|---|---|---|---|
+| Molecule, small basis | 50 | 100 | 100 | 350 |
+| Molecule, accurate basis | 50 | 10 000 | 10 000 | 700 |
+| Material on a plane-wave grid | 200 | 1 000 000 | 1 000 000 | 4 000 |
+
+For very fine bases, first quantisation wins by far. It's therefore the method of choice in recent proposals for simulating materials and reactions in plane waves.
+
+**Where is the minus sign?** Not in the operators any more: they're now simple. It's in the **state**, which must be antisymmetric in all pairs of electrons. That has to be prepared at the beginning, by sorting registers in superposition (about $\eta\log\eta\log N$ gates). Afterwards every Hamiltonian that treats all electrons equally preserves it.
+
+:::quiz single
+Why does the evolution preserve the antisymmetry?
+- [ ] It's corrected after every step
+- [x] The Hamiltonian commutes with every exchange of two electrons
+- [ ] The Jordan–Wigner strings take care of it
+- [ ] It doesn't: antisymmetry is lost slowly
+> If $[H, \text{SWAP}_{ij}] = 0$, an eigenstate of the exchange with value $-1$ remains one.
+:::
+
+:::exercise Count and antisymmetrise
+Write `qubits(eta, N)`, returning the pair (second, first). Then `slater(orbitals, N)`: the normalised state of $\eta$ electrons in the given *different* orbitals (a list of integers), as a vector of length $N^\eta$, with a plus sign for the given order. If an orbital occurs twice, return the zero vector.
+:::hint Hint
+Sum over all permutations with their signs. The index of $\ket{o_1,o_2,\dots}$ is $o_1N^{\eta-1}+o_2N^{\eta-2}+\cdots$.
+:::
+
+```python starter
+import numpy as np
+
+def qubits(eta, N):
+    return N, eta * N
+
+def slater(orbitals, N):
+    v = np.zeros(N ** len(orbitals))
+    v[int("".join(map(str, orbitals)), N) if N > 1 else 0] = 1
+    return v
+```
+
+```python solution
+import math
+import numpy as np
+from itertools import permutations
+
+def qubits(eta, N):
+    return N, eta * math.ceil(math.log2(N))
+
+def slater(orbitals, N):
+    eta = len(orbitals)
+    v = np.zeros(N ** eta)
+    for perm in permutations(range(eta)):
+        sign = 1
+        for i in range(eta):
+            for j in range(i):
+                if perm[j] > perm[i]:
+                    sign = -sign
+        index = 0
+        for k in perm:
+            index = index * N + orbitals[k]
+        v[index] += sign / math.sqrt(math.factorial(eta))
+    return v
+```
+
+```python tests
+import numpy as np
+check(qubits(50, 10000) == (10000, 700) and qubits(200, 10 ** 6) == (10 ** 6, 4000), "the table")
+s = slater([0, 2], 3)
+check_close(s.reshape(3, 3), np.array([[0, 0, 1], [0, 0, 0], [-1, 0, 0]]) / np.sqrt(2), "two electrons in orbitals 0 and 2")
+t = slater([3, 0, 1], 4).reshape(4, 4, 4)
+check_close(np.linalg.norm(t), 1, "three electrons: normalised")
+check_close(t, -t.transpose(1, 0, 2), "exchanging two electrons changes the sign")
+check_close(slater([1, 1], 3), np.zeros(9), "Pauli: no two in the same orbital")
+```
+
+**Line by line.** The sign of a permutation is $-1$ to the number of inversions. If two orbitals are equal, each permutation has a partner with the opposite sign and the same index, so everything cancels: the exclusion principle comes out by itself. In second quantisation it's built into the operators.
+:::
+
+## This module on one page
+
+- $a_p^\dagger$ creates, $a_p$ destroys, and they anticommute.
+- Jordan–Wigner: occupied = 1, with a string of $Z$s for the sign.
+- Bravyi–Kitaev: strings of length $\log N$ instead of $N$.
+- Without interaction, fermions are easy to simulate classically.
+- Bosons need a cut-off.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| Forgetting the $Z$ string | then the operators commute instead of anticommuting |
+| Different orders of orbitals in two programs | the signs change |
+| "One qubit per electron" | per spin orbital |
+
 ## Challenge questions
 
 **1.** Show that $\{a_i, a_j^\dagger\} = 0$ for $i < j$ under Jordan–Wigner, and explain the role of the $Z$ on qubit $i$ inside $a_j^\dagger$.
@@ -294,3 +401,20 @@ for enc in ("jw", "parity", "bk"):
 - **Resource estimates**: fault-tolerant ground-state energy estimation for the 2D Hubbard model beyond classical reach needs hundreds of thousands to millions of physical qubits and hours of run time (Kivlichan et al. 2020; Campbell 2022).
 
 **Read next.** Seeley, Richard and Love, "The Bravyi–Kitaev transformation for quantum computation of electronic structure", *J. Chem. Phys.* 137, 224109 (2012). Jiang, Kalev, Mruczkiewicz and Neven, "Optimal fermion-to-qubit mapping via ternary trees", *Quantum* 4, 276 (2020). Arovas, Berg, Kivelson and Raghu, "The Hubbard model", *Annu. Rev. Condens. Matter Phys.* 13, 239 (2022).
+
+## Five books, one chapter
+
+:::merge
+all: Exchange signs are the difficulty, and an encoding moves them to a place where a circuit can deal with them.
+survey | compares second and first quantisation, with costs for chemistry and for solids.
+hidary | shows the way from molecule to qubits in outline.
+nc | prepares the ground: what it means to simulate one quantum system with another.
+differ: No introductory book does the translation in detail. For that, use this module with the review by McArdle and others, *Quantum computational chemistry* (Rev. Mod. Phys. 2020).
+:::
+
+**Further reading on this topic**
+
+:::books
+szabo | Chapters 1 and 2 | Modern Quantum Chemistry: Slater determinants and second quantisation
+mcardle | the whole review | Encodings and algorithms for chemistry, free on arXiv
+:::

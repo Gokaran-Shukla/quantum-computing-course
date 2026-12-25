@@ -4,9 +4,19 @@ part: Part VI · Simulating Physics, Chemistry and Materials
 focus: ★★★ Core
 time: 10 h
 summary: Using quantum computers to study quantum matter. Spin models from materials (Heisenberg, XXZ, transverse-field Ising, Kitaev) and why frustrated magnets and correlated electrons are hard classically (exponential Hilbert space, the sign problem, entanglement beyond area laws); entanglement scaling and what it means for tensor networks; ground states and phase transitions; non-equilibrium dynamics, light cones, thermalisation and many-body localisation; dynamical correlation functions and their link to neutron and X-ray scattering; thermal states; topological order and its preparation on quantum processors; and the race between quantum simulations and classical methods. Project - the dynamical spin structure factor S(q, ω) of the Heisenberg chain from exact Lehmann sums and from a quantum-computer-style time series, compared with the two-spinon continuum seen in neutron scattering on KCuF₃.
+tag: Magnets, moving quasiparticles and strange phases, simulated by qubits that behave like spins.
+first: 1,2,3,4
 ---
 
 Feynman's original vision of quantum computing was a machine that simulates quantum physics. For condensed-matter and materials physics this is the most natural application: the models are local, the questions (phases, excitations, response functions, dynamics) are physically meaningful at modest precision, and the classical methods hit hard walls exactly where the physics gets interesting. This module covers the models, what is hard about them, what quantum computers do with them, and how the results connect to experiments such as neutron scattering.
+
+:::start
+plain: A magnet consists of countless tiny compass needles that influence each other. Even a few dozen quantum needles are too much for the largest computer. Qubits *are* such needles.
+can: write down Ising, XY and Heisenberg models
+can: find phases and excitations numerically
+can: say where classical methods reach their limit
+words: spin model, Heisenberg model, phase transition, correlation length, quench, tensor network, spectral function, topological order
+:::
 
 ## 31.1 Spin models
 
@@ -155,6 +165,109 @@ Which statements are true?
 > After a global quench, entanglement grows linearly in time, so the bond dimension needed by matrix product states grows exponentially in time: long-time dynamics is the natural territory for quantum simulators. The Hadamard test uses one ancilla qubit to read out a complex correlation function.
 :::
 
+## 31.8 From magnets to particle physics: a gauge theory on a chain
+
+The forces between elementary particles are described by **gauge theories**. Their simplest member is quantum electrodynamics in one dimension, the **Schwinger model**. It shows two effects that make the strong force difficult: particles and antiparticles are created out of the vacuum, and charges are *confined*, since the field between them doesn't get weaker with distance.
+
+On a chain of $N$ sites, even sites can hold an electron, odd ones a hole (positron). An electric field $L_n$ lives on each link. **Gauss's law** ties them together: the field changes at every site by the charge there,
+
+$$L_n - L_{n-1} = q_n,\qquad q_n = \tfrac12\big(Z_n + (-1)^n\big)\quad(\text{here }n = 0,1,\dots).$$
+
+In one dimension the charges therefore determine the field completely, and you can *eliminate* it. What remains is a spin chain:
+
+$$H = w\sum_{n}\tfrac12(X_nX_{n+1}+Y_nY_{n+1}) + \frac m2\sum_n(-1)^nZ_n + J\sum_{n=0}^{N-2}\Big(\sum_{k\le n}q_k\Big)^2 .$$
+
+First term: creation and annihilation of a pair. Second: the mass. Third: the energy of the field, now a **long-range** interaction between the spins. The first digital simulation of this kind ran on four trapped ions in 2016 (Martinez and others). In more dimensions the field can't be eliminated, and has to be stored on qubits of its own.
+
+:::quiz single
+Why is the state $\ket{1010\dots}$ (site 0 in $\ket1$) the empty vacuum here?
+- [ ] It's the state with the largest number of particles
+- [x] Then $q_n = 0$ at every site: no charge and no field anywhere
+- [ ] It's an eigenstate of the hopping term
+- [ ] Because of confinement
+> Even $n$: $Z = -1$ gives $\tfrac12(-1+1) = 0$. Odd $n$: $Z = +1$ gives $\tfrac12(1-1) = 0$.
+:::
+
+:::exercise Pairs from the vacuum
+Write `schwinger(N, w, m, J)` for the matrix of $H$ above (qubit 0 leftmost, open chain). Then `pairs(N, w, m, J, t)`: start in the vacuum $\ket{1010\dots}$, evolve for the time $t$, and return the density of particles $\nu = \tfrac1{2N}\sum_n\big(1+(-1)^n\expval{Z_n}\big)$.
+
+```python starter
+import numpy as np
+from scipy.linalg import expm
+from qc import pauli
+
+def schwinger(N, w, m, J):
+    return np.zeros((2 ** N, 2 ** N))
+
+def pairs(N, w, m, J, t):
+    return 0.0
+```
+
+```python solution
+import numpy as np
+from scipy.linalg import expm
+from qc import pauli
+
+def on(N, **ops):
+    s = ["I"] * N
+    for k, v in ops.items():
+        s[int(k[1:])] = v
+    return pauli("".join(s))
+
+def schwinger(N, w, m, J):
+    H = np.zeros((2 ** N, 2 ** N), dtype=complex)
+    one = np.eye(2 ** N)
+    for n in range(N - 1):
+        H += w / 2 * (on(N, **{f"s{n}": "X", f"s{n + 1}": "X"}) + on(N, **{f"s{n}": "Y", f"s{n + 1}": "Y"}))
+    field = 0 * one
+    for n in range(N):
+        Zn = on(N, **{f"s{n}": "Z"})
+        H += m / 2 * (-1) ** n * Zn
+        field = field + (Zn + (-1) ** n * one) / 2
+        if n < N - 1:
+            H += J * field @ field
+    return H
+
+def pairs(N, w, m, J, t):
+    psi = np.zeros(2 ** N, dtype=complex)
+    psi[int("10" * (N // 2) + "1" * (N % 2), 2)] = 1
+    psi = expm(-1j * schwinger(N, w, m, J) * t) @ psi
+    return sum(1 + (-1) ** n * (psi.conj() @ on(N, **{f"s{n}": "Z"}) @ psi).real for n in range(N)) / (2 * N)
+```
+
+```python tests
+import numpy as np
+from qc import pauli
+H = schwinger(4, 1.0, 0.5, 1.0)
+check_close(H, H.conj().T, "Hermitian")
+Q = sum(pauli("I" * n + "Z" + "I" * (3 - n)) for n in range(4))
+check_close(H @ Q, Q @ H, "the total charge is conserved")
+v = int("1010", 2)
+check_close(H[v, v], 0.5 / 2 * (-4), "the vacuum has no field energy, only -m N / 2")
+check_close(pairs(4, 1.0, 0.5, 1.0, 0.0), 0, "at t = 0 there are no particles")
+check(pairs(4, 1.0, 0.5, 1.0, 1.0) > 0.1, "pairs are created out of the vacuum")
+check(max(pairs(4, 1, 0.5, 8, t) for t in np.linspace(0, 3, 16)) < max(pairs(4, 1, 0.5, 0, t) for t in np.linspace(0, 3, 16)), "a strong field energy suppresses them")
+```
+
+**Line by line.** `field` is the running sum of the charges, thus the electric field on the link to the right of site $n$. The square contains products $Z_kZ_l$ of arbitrary distance. The hopping term exchanges neighbouring spins, which here means: create a particle and a hole next to each other. If $J$ is large, each pair costs field energy, so few are created.
+:::
+
+## This module on one page
+
+- Ising: competition between order and transverse field. Heisenberg: exchange in all directions.
+- At a critical point the correlation length diverges.
+- One dimension and little entanglement: tensor networks win.
+- Quenches, two dimensions, long times: here quantum simulators have their chance.
+- Spectra come from correlations in time.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| Conclusions about large systems from 8 sites | do a finite-size analysis |
+| "Quantum advantage" without a tensor-network check | several claims have been simulated afterwards |
+| Forgetting the boundary | open and periodic chains differ for small sizes |
+
 ## Challenge questions
 
 **1.** Show that the dynamical structure factor satisfies the sum rule $\int d\omega\,S^{zz}(q,\omega) = \bra0S^z_{-q}S^z_q\ket0$, the static structure factor, and interpret it for a neutron experiment.
@@ -260,3 +373,20 @@ print(f"\nq = pi: time-series spectrum peaks at omega = {omega[np.argmax(spec_t)
 - **Classical competitors**: neural-network quantum states, tensor networks on GPUs and Pauli-propagation methods continually move the boundary that quantum simulators must cross.
 
 **Read next.** Daley et al., "Practical quantum advantage in quantum simulation", *Nature* 607, 667 (2022). Bauer, Bravyi, Motta and Chan, *Chem. Rev.* 120, 12685 (2020). Lake, Tennant, Frost and Nagler, "Quantum criticality and universal scaling of a quantum antiferromagnet", *Nature Materials* 4, 329 (2005). Fisher, Khemani, Nahum and Vijay, "Random quantum circuits", *Annu. Rev. Condens. Matter Phys.* 14, 335 (2023).
+
+## Five books, one chapter
+
+:::merge
+all: Simulating quantum matter was Feynman's original idea, and it's still the most natural use.
+survey | covers condensed matter, nuclear and particle physics, with open problems, methods and costs.
+hidary | has a section on doing physics with quantum computers.
+nc | explains the principle of simulation and its limits.
+differ: Books on quantum computing describe the algorithms, books on many-body physics the questions. You need both. This module tries to be the bridge.
+:::
+
+**Further reading on this topic**
+
+:::books
+sachdev | Chapters 1 to 5 | Quantum Phase Transitions: the physics behind the models
+banuls | the whole review | Simulating lattice gauge theories within quantum technologies, free on arXiv
+:::

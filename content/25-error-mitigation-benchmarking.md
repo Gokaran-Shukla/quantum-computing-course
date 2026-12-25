@@ -4,9 +4,19 @@ part: Part IV · Noise, Errors and Fault Tolerance
 focus: ★★ Important
 time: 8 h
 summary: Getting accurate answers from noisy machines before fault tolerance, and measuring how noisy they are. Readout-error mitigation; zero-noise extrapolation with gate folding and Richardson or exponential fits; probabilistic error cancellation and its exponential sampling cost; symmetry verification, post-selection, virtual distillation and Clifford data regression; the fundamental limits of mitigation; and benchmarking (randomized benchmarking, interleaved RB, cross-entropy benchmarking, quantum volume, layer fidelity). Project - mitigate a noisy Trotter simulation of an Ising chain with readout correction and zero-noise extrapolation, with full density-matrix noise and shot noise, and measure the bias–variance trade-off.
+tag: Get better answers from imperfect machines, and measure how imperfect they are.
+first: 1,2,3,6
 ---
 
 Error correction needs thousands of excellent qubits per useful logical qubit. Until then, **error mitigation** extracts better *expectation values* from noisy circuits by running variations of them and post-processing the results. It does not fix the quantum state, and its cost grows exponentially with the amount of noise in a circuit, but it has made 100-qubit experiments with thousands of gates quantitatively meaningful (Kim et al., *Nature* 618, 500, 2023). This module also covers the other side: **benchmarking**, the measurements that tell you how good a device is.
+
+:::start
+plain: A bathroom scale that always shows two kilos too much is still useful, if you know about it. Error mitigation finds out how a machine is wrong and corrects the *results* afterwards. It doesn't make the machine better.
+can: correct readout errors
+can: extrapolate to zero noise
+can: read a benchmark critically
+words: error mitigation, readout error, zero-noise extrapolation, probabilistic error cancellation, randomized benchmarking, quantum volume, variance
+:::
 
 ## 25.1 The mitigation problem
 
@@ -261,6 +271,94 @@ check(rb_survival(400, 0.05, 10, rng) < 0.51, "long sequences decay to 1/2")
 **Line by line.** The noisy sequence is applied gate by gate, with the channel after each Clifford, while `U` tracks the ideal product so the inverse can be applied exactly at the end (on hardware, the inverse is itself a Clifford, compiled into one gate). For depolarising noise the decay is exactly $\frac12 + \frac12(1-p)^m$, so $f = 1-p$ and $r = p/2$, the average infidelity of the channel. For other noise, the Clifford twirl makes the average decay the same shape, with $r$ equal to the noise's average infidelity: that is why RB characterises gates with a single, SPAM-independent number.
 :::
 
+## 25.7 Is it really better? Bias against scatter
+
+Every mitigation method exchanges one kind of error for another: the **bias** (being wrong on average) becomes smaller, the **scatter** (the statistical error) larger. So "mitigated" isn't automatically "more accurate". The quantity to compare is the mean squared error
+
+$$\text{MSE} = \text{bias}^2 + \frac{\text{variance per shot}}{\text{shots}} .$$
+
+For an observable with values $\pm1$ and an unmitigated bias $b$, the raw result has an MSE of about $b^2 + 1/M$. A method without bias but with sampling overhead $\Gamma^2$ has $\Gamma^2/M$. Mitigation is worth it only if
+
+$$M\ >\ \frac{\Gamma^2-1}{b^2} .$$
+
+With few shots, the raw number is *closer* to the truth on average, although it's biased. And no number of shots helps the raw estimate below $b$.
+
+**A checklist for claims you read:**
+
+- Is the error bar of the *mitigated* number given, including the extrapolation?
+- How many shots did each method get? The comparison must be at equal total cost.
+- Was the method tested on a case whose answer is known, at the same circuit depth?
+- Were models or fit ranges chosen after seeing the result?
+
+:::quiz single
+The raw estimate has bias 0.1. A mitigation method without bias has $\Gamma^2 = 26$. From about how many shots on is it better?
+- [ ] 26
+- [ ] 250
+- [x] 2500
+- [ ] Always
+> $(26-1)/0.1^2 = 2500$.
+:::
+
+:::exercise When to switch
+Write `mse(bias, var, shots)`, and `best_method(methods, shots)`: `methods` is a dictionary name → (bias, variance per shot). Return the name with the smallest MSE. Then `break_even(b, gamma2)`: the smallest whole number of shots for which a method with bias 0 and variance `gamma2` beats (is strictly smaller than) one with bias `b` and variance 1.
+
+```python starter
+import math
+
+def mse(bias, var, shots):
+    return abs(bias) + var / shots
+
+def best_method(methods, shots):
+    return min(methods, key=lambda m: methods[m][0])
+
+def break_even(b, gamma2):
+    return math.ceil(gamma2)
+```
+
+```python solution
+import math
+
+def mse(bias, var, shots):
+    return bias ** 2 + var / shots
+
+def best_method(methods, shots):
+    return min(methods, key=lambda m: mse(*methods[m], shots))
+
+def break_even(b, gamma2):
+    m = max(1, math.floor((gamma2 - 1) / b ** 2) - 1)
+    while mse(0, gamma2, m) >= mse(b, 1, m):
+        m += 1
+    return m
+```
+
+```python tests
+methods = {"raw": (0.10, 1.0), "ZNE": (0.02, 8.0), "PEC": (0.0, 60.0)}
+check([best_method(methods, s) for s in (100, 5000, 10 ** 6)] == ["raw", "ZNE", "PEC"], "the best method depends on the number of shots")
+check_close(mse(0.1, 1, 100), 0.02, "bias squared plus variance")
+check(break_even(0.1, 26) in (2500, 2501), "about 2500 shots")
+m = break_even(0.03, 5)
+check(5 / m < 0.03 ** 2 + 1 / m and not 5 / (m - 1) < 0.03 ** 2 + 1 / (m - 1), "exactly the first number of shots that pays")
+```
+
+**Line by line.** The formula gives the neighbourhood, and the loop finds the exact integer (floating-point rounding could shift the result by one). The first test shows the general pattern: with a small budget take the raw data, with a medium one a mild method, with a very large one the unbiased method.
+:::
+
+## This module on one page
+
+- Mitigation corrects averages, not single shots, and costs more shots.
+- Readout: measure the confusion matrix, then invert or fit.
+- Extrapolation: make the noise larger on purpose, and calculate back to zero.
+- Cancellation: unbiased, but the cost grows exponentially with the size of the circuit.
+- Randomized benchmarking separates gate errors from preparation and measurement errors.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "Mitigation replaces error correction" | the cost grows exponentially |
+| Trusting an extrapolation without error bars | compare several fits |
+| One number describes a machine | errors differ from qubit to qubit and from day to day |
+
 ## Challenge questions
 
 **1.** Derive the Richardson coefficients for scale factors $1, 3$ and explain why linear ZNE with these two points removes the first-order bias.
@@ -397,3 +495,20 @@ for name, v in results.items():
 - **Benchmarking for fault tolerance**: measuring correlated errors, leakage and stability over hours, as needed for logical qubits, rather than average gate fidelity alone.
 
 **Read next.** Cai, Babbush, Benjamin, Endo, Huggins, Li, McClean and O'Brien, "Quantum error mitigation", *Rev. Mod. Phys.* 95, 045005 (2023). Kim et al., "Evidence for the utility of quantum computing before fault tolerance", *Nature* 618, 500 (2023). Magesan, Gambetta and Emerson, "Scalable and robust randomized benchmarking of quantum processes", *PRL* 106, 180504 (2011).
+
+## Five books, one chapter
+
+:::merge
+all: You must know your errors before you can fight them.
+survey | explains why mitigation doesn't scale and where error correction must take over.
+hidary | reports on benchmarks and on the experiments that claimed quantum supremacy.
+nc | supplies the theory of distances and process tomography on which benchmarking rests.
+differ: Mitigation is younger (2017) than three of the five books. The best source is a review article: Cai and others, *Quantum error mitigation* (Rev. Mod. Phys. 2023).
+:::
+
+**Further reading on this topic**
+
+:::books
+preskill | Chapter 3 | The channels that lie behind the methods
+fowler | the introduction | What error correction needs that mitigation doesn't
+:::

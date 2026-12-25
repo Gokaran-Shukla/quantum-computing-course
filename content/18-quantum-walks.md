@@ -4,9 +4,19 @@ part: Part III · Quantum Algorithms
 focus: ★★ Important
 time: 8 h
 summary: The quantum analogue of random walks and a universal model of quantum computation. Discrete-time walks (coin and shift) and their ballistic spreading; continuous-time walks e^{−iAt} and Bessel-function wavefronts; how to implement walks on cycles and hypercubes as circuits; spatial search by quantum walk (complete graph, hypercube, lattices and the dimension question); Szegedy walks, quadratic speed-ups of hitting times, Ambainis' element-distinctness algorithm and the MNRS framework; and an exponential algorithmic speed-up with a quantum walk on glued trees. Project - the glued-trees speed-up, reproduced on the full graph, verified with the column-space reduction and scaled to trillions of vertices.
+tag: Random walks with interference: faster, stranger, and sometimes exponentially better.
+first: 1,2,3
 ---
 
 Random walks power classical algorithms: Markov chain Monte Carlo, PageRank, randomised SAT solvers, graph connectivity. Quantum walks replace probabilities with amplitudes. Interference makes them spread quadratically faster, find marked vertices quadratically faster, and on some carefully constructed graphs traverse exponentially faster than any classical algorithm. Quantum walks are also universal for quantum computation (Childs 2009), and they underlie many query-complexity results.
+
+:::start
+plain: A drunkard who tosses a coin before every step stays near the pub. A quantum walker takes all paths at once, and their interference carries him away much faster.
+can: simulate a quantum walk
+can: compare spreading and hitting times with a classical walk
+can: name problems where walks help
+words: random walk, quantum walk, adjacency matrix, graph, coin operator, hitting time, spatial search
+:::
 
 ## 18.1 From random walks to quantum walks
 
@@ -223,6 +233,96 @@ check(np.argmax(exit_probability(40, np.linspace(0, 160, 4000))) < 4000 * 40 / 1
 **Line by line.** A vertex in column $j\le n-1$ of the left tree has 2 children in column $j+1$. Column $j$ holds $2^j$ vertices, so the hopping between the normalised column states is $\frac{2^{j}\cdot 2}{\sqrt{2^j\,2^{j+1}}} = \sqrt2$. In the glued middle each left leaf has 2 neighbours among the $2^n$ right leaves: $\frac{2^n\cdot2}{\sqrt{2^n\,2^n}} = 2$. The right tree mirrors the left. With the line in hand, depth 40, a graph with about $4\times10^{12}$ vertices, is a $82\times82$ matrix, and the walker reaches the exit with probability about 0.28 in time about 30.
 :::
 
+## 18.7 Perfect state transfer: a wire without moving parts
+
+A quantum walk can carry a state from one end of a chain of spins to the other with no gates on the way: prepare the first qubit, wait, collect at the last one. With *equal* couplings the wave spreads and arrives blurred. With the right couplings it arrives **perfectly** (Christandl, Datta, Ekert and Landahl, 2004):
+
+$$J_k = \sqrt{k\,(N-k)}\,/\,2,\qquad k = 1,\dots,N-1,\qquad t = \pi .$$
+
+**Why these numbers?** The tridiagonal matrix with these entries is familiar from another place: it's the operator $J_x$ of a spin of size $(N-1)/2$. Evolving for the time $\pi$ turns that spin upside down, from the highest state to the lowest. In our chain these are the first and the last site. A hard problem of engineering turns into a simple rotation.
+
+```python
+import numpy as np
+from scipy.linalg import expm
+
+def arrival(J, t):
+    H = np.diag(J, 1) + np.diag(J, -1)
+    return abs(expm(-1j * H * t)[-1, 0]) ** 2
+
+for N in (3, 6, 12, 24):
+    k = np.arange(1, N)
+    best_equal = max(arrival(np.ones(N - 1), t) for t in np.linspace(0, N, 400))
+    print(f"N = {N:2d}:  equal couplings, best arrival up to t=N: {best_equal:.3f}   engineered: {arrival(np.sqrt(k * (N - k)) / 2, np.pi):.6f}")
+```
+
+Such chains have been built with superconducting qubits, trapped ions and light in waveguides.
+
+:::quiz single
+What happens with the engineered chain at $t = 2\pi$?
+- [ ] The state is lost
+- [x] It's back at the first site
+- [ ] It's in the middle
+- [ ] It's still at the last site
+> A rotation by $2\pi$ returns the big spin to its start (up to a phase). The chain is a perfect mirror that works periodically.
+:::
+
+:::exercise Design the couplings
+Write `couplings(N)`, returning the $N-1$ couplings, and `fidelity_with_error(N, eps, seed)`: the arrival probability at $t = \pi$ if each coupling is multiplied by $1+\epsilon\,\xi_k$ with $\xi_k$ from `np.random.default_rng(seed).normal(size=N-1)`.
+
+```python starter
+import numpy as np
+from scipy.linalg import expm
+
+def couplings(N):
+    return np.ones(N - 1)
+
+def fidelity_with_error(N, eps, seed):
+    return 1.0
+```
+
+```python solution
+import numpy as np
+from scipy.linalg import expm
+
+def couplings(N):
+    k = np.arange(1, N)
+    return np.sqrt(k * (N - k)) / 2
+
+def fidelity_with_error(N, eps, seed):
+    J = couplings(N) * (1 + eps * np.random.default_rng(seed).normal(size=N - 1))
+    H = np.diag(J, 1) + np.diag(J, -1)
+    return abs(expm(-1j * H * np.pi)[-1, 0]) ** 2
+```
+
+```python tests
+import numpy as np
+check_close(couplings(2), [0.5], "two sites")
+check_close([fidelity_with_error(N, 0, 0) for N in (2, 5, 10, 17)], [1] * 4, "perfect transfer without errors")
+H = np.diag(couplings(6), 1) + np.diag(couplings(6), -1)
+check_close(np.linalg.eigvalsh(H), [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5], "the spectrum of a spin 5/2")
+f = np.mean([fidelity_with_error(10, 0.02, s) for s in range(30)])
+check(0.98 < f < 1, "2 % random errors in the couplings cost less than 2 % on average")
+```
+
+**Line by line.** The eigenvalues are equally spaced, so at $t = \pi$ neighbouring eigenstates have opposite signs. Those with mirror symmetry and those without alternate as well, so the evolution acts as a reflection of the chain. That's the general condition for perfect transfer: mirror-symmetric couplings and a suitable spectrum.
+:::
+
+## This module on one page
+
+- A classical walk spreads like $\sqrt t$, a quantum walk like $t$.
+- Continuous walk: $e^{-iAt}$ with the adjacency matrix. Discrete walk: coin and shift.
+- Grover's search is a walk on the complete graph.
+- Element distinctness needs $N^{2/3}$ queries.
+- On the glued trees the advantage is exponential.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "A quantum walk converges to a limit" | it's unitary: only time averages converge |
+| Faster spreading means faster search | not on every graph |
+| Forgetting the coin | without it a discrete walk on a line isn't unitary |
+
 ## Challenge questions
 
 **1.** Why does the classical random walk on the glued trees get stuck, even though the trees are only $2n+1$ columns long?
@@ -352,3 +452,21 @@ The full graph agrees with the column line to $10^{-8}$, confirming the symmetry
 - **Analog quantum walks** run natively on photonic chips (boson sampling grew from these experiments) and on cold atoms.
 
 **Read next.** Childs, Cleve, Deotto, Farhi, Gutmann and Spielman, "Exponential algorithmic speedup by a quantum walk", STOC 2003. Childs and Goldstone, "Spatial search by quantum walk", *PRA* 70, 022314 (2004). Ambainis, "Quantum walk algorithm for element distinctness", FOCS 2004. Venegas-Andraca, "Quantum walks: a comprehensive review", *Quantum Inf. Process.* 11 (2012).
+
+## Five books, one chapter
+
+:::merge
+all: Interference changes how a walker spreads, and walks are a language for designing algorithms.
+hidary | shows a walk as a small program among the quantum methods.
+gentle | mentions walks among the further algorithms in the last chapter.
+nc | (2000) appeared before most of this theory, but its Hamiltonian view of the search algorithm already is a continuous walk on a complete graph.
+wong | leaves the topic for further reading, although he does research in exactly this field.
+differ: This module goes further than any of the five. For more, use the review by Venegas-Andraca or the lecture notes of Andrew Childs.
+:::
+
+**Further reading on this topic**
+
+:::books
+childs | Part on quantum walk | Lecture notes on quantum algorithms, free
+portugal | the whole book | Quantum walks and search algorithms
+:::

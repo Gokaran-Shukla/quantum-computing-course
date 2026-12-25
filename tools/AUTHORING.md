@@ -1,6 +1,6 @@
 # Authoring guide
 
-Each module is `content/NN-slug.md` with front matter (`title`, `part`, `focus`, `time`, `summary`; the summary's
+Each module is `content/NN-slug.md` with front matter (`title`, `part`, `focus`, `time`, `summary`, `tag` = one plain sentence, `first` = section numbers for a first reading; the summary's
 text after " Project - " is dropped from the home-page card).
 
 ## Module structure
@@ -21,6 +21,10 @@ text after " Project - " is dropped from the home-page card).
 | Circuit challenge | `:::challenge Title`, header lines `target:` (`state:<kets or JSON amplitudes>` or `qasm:<circuit>` or `probs:`), `gates:`, `max:`, `n:`, optional `locked:` (fixed prefix gates) and `coupling:` (e.g. `0-1,1-2`); goal text; ```qasm solution; walkthrough |
 | Composer | `:::composer n=2 panels=state,probs,bloch,matrix,code panel=state readonly=1 noise=1` with OpenQASM body (header optional; a `creg` is added automatically when the body measures) |
 | Bloch lab | `:::bloch theta=… phi=… gates=X,H,…` |
+| Start card | `:::start` with lines `plain:`, `can:`, `words:` (every word must be in `content/_glossary.md`) |
+| Hint | `:::hint Title`, may be nested in an exercise |
+| Five books | `:::merge` with `all: …`, `key \| what it adds`, `differ: …`; keys from `content/_books.json`, chapters from `content/_fivebooks.json` (the build stops if they disagree) |
+| Further reading | `:::books` with `key \| where \| why` |
 | Widget | `:::widget name args` — functions in `assets/widgets.js` |
 
 Math: `$…$` and `$$…$$` (KaTeX, rendered at build time; macros `\ket \bra \braket \ketbra \expval \Tr \C \R …` in `tools/katex_render.js`).

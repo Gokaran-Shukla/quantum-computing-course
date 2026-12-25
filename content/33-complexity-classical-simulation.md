@@ -4,9 +4,19 @@ part: Part VII · Hardware, Complexity and Practice
 focus: ★★ Important
 time: 9 h
 summary: What quantum computers can and cannot do, in principle and against real classical competition. Complexity classes (P, BPP, NP, BQP, QMA, PostBQP) and what is known about their relations; oracle separations; the local Hamiltonian problem and QMA-completeness; why NP-complete problems probably stay hard; sampling-based quantum advantage (boson sampling, IQP, random circuit sampling), cross-entropy benchmarking and the Porter–Thomas distribution; the classical simulation toolbox (state vectors, tensor networks and matrix product states, stabilizer methods and the T count, Pauli propagation) and its successes against advantage claims; noise as a route to classical simulability; and verifiable advantage. Project - random circuit sampling on 12 qubits: Porter–Thomas statistics, anti-concentration, linear cross-entropy as a fidelity estimator, entanglement saturation, and a stabilizer (CHP) simulator for the Clifford part.
+tag: What quantum computers can do in principle, what they can't, and how far ordinary computers get.
+first: 1,2,3
 ---
 
 Every claim about "quantum advantage" is a claim about two things at once: what a quantum computer can do efficiently, and what no classical algorithm can. Complexity theory gives the language and the strongest evidence we have; classical simulation algorithms keep the claims honest. This module covers both.
+
+:::start
+plain: Some puzzles are hard to solve but easy to check, like a jigsaw. Complexity theory sorts puzzles by such properties. Quantum computers get a drawer of their own: larger than the classical one, but far from containing everything.
+can: place BQP among P, NP and PSPACE
+can: explain random circuit sampling
+can: choose a classical simulation method
+words: complexity class, BQP, NP-complete, sampling problem, tensor network, stabilizer simulation, quantum advantage
+:::
 
 ## 33.1 Complexity classes
 
@@ -144,6 +154,104 @@ check(ok, "every generator stabilises the state vector of a random 25-gate Cliff
 **Line by line.** Conjugation by Clifford gates maps Pauli strings to Pauli strings, so each generator stays a single Pauli with a sign. $H$ swaps $X$ and $Z$ and flips the sign of $Y$; $S$ maps $X\to Y$ and $Y\to-X$. CNOT copies $X$ from control to target and $Z$ from target to control; its sign rule (from Aaronson and Gottesman 2004) accounts for the products of $Y$s that can appear. The final test checks every generator against an explicit state vector. Each gate costs $O(n)$ bit operations, so a million-qubit Clifford circuit is easy, which is how tools like Stim simulate error correction (Module 24). Measurements need a little more bookkeeping (the destabilizers), omitted here.
 :::
 
+## 33.4 Adding up all paths: little memory, a lot of time
+
+Storing the state of $n$ qubits takes $2^n$ numbers. But one single amplitude can be calculated with hardly any memory at all. Feynman's picture says: *the amplitude is the sum over all paths*.
+
+$$\bra yU_m\cdots U_1\ket x = \sum_{z_1,\dots,z_{m-1}}\bra yU_m\ket{z_{m-1}}\cdots\bra{z_1}U_1\ket x .$$
+
+Go through the circuit recursively. A gate such as $H$ splits the path in two; $T$ or CNOT continues it without a split. If there are $h$ splitting gates, there are at most $2^h$ paths, and you only have to remember where you are.
+
+| Method | Time | Memory |
+|---|---|---|
+| State vector | $m\,2^n$ | $2^n$ |
+| Path sum | $2^h$ | $n + m$ |
+| Tensor network | exponential in the "width" of the circuit | the same |
+
+**What does it teach?** First, $\text{BQP}\subseteq\text{PSPACE}$: whatever a quantum computer does, a classical one can do with little *memory*, though perhaps with astronomical time. Second, where does the power of quantum computing come from? Not from the number of paths: a random classical algorithm has just as many. The difference is that the contributions have **signs and phases** and can cancel. If they're all positive, you can sample paths at random and estimate the sum. With cancellation, the sample is useless: it's the *sign problem* of quantum Monte Carlo.
+
+:::quiz single
+A circuit on 100 qubits has a million CNOT, $S$ and $T$ gates, but only 20 Hadamard gates. How hard is it to calculate one amplitude by path sum?
+- [ ] Impossible, $2^{100}$
+- [x] Easy: at most $2^{20}$ paths, a million steps each
+- [ ] Impossible, because of the T gates
+- [ ] It needs a quantum computer
+> $T$ gates only multiply by a phase. For stabilizer methods they're the expensive ones, for path sums the Hadamards are. Each method has its own idea of "hard".
+:::
+
+:::exercise One amplitude, almost no memory
+Write `amplitude(circuit, x, y, n)`: `circuit` is a list of `("h", q)`, `("t", q)`, `("cx", c, t)`. `x` and `y` are tuples of $n$ bits. Compute $\bra yU\ket x$ recursively, without ever creating a vector of length $2^n$.
+:::hint Hint
+Go backwards from the end, or forwards from $x$: at an $H$ on qubit $q$ with bit $b$, continue with bit 0 (factor $\tfrac1{\sqrt2}$) and with bit 1 (factor $\tfrac{(-1)^b}{\sqrt2}$).
+:::
+
+```python starter
+import numpy as np
+
+def amplitude(circuit, x, y, n):
+    return 1.0 if tuple(x) == tuple(y) else 0.0
+```
+
+```python solution
+import numpy as np
+
+def amplitude(circuit, x, y, n):
+    if not circuit:
+        return 1.0 if tuple(x) == tuple(y) else 0.0
+    (name, *q), rest = circuit[0], circuit[1:]
+    x = list(x)
+    if name == "t":
+        phase = np.exp(1j * np.pi / 4) if x[q[0]] else 1.0
+        return phase * amplitude(rest, x, y, n)
+    if name == "cx":
+        x[q[1]] ^= x[q[0]]
+        return amplitude(rest, x, y, n)
+    b, total = x[q[0]], 0
+    for new in (0, 1):
+        x[q[0]] = new
+        total += (-1) ** (b & new) * amplitude(rest, x, y, n)
+    return total / np.sqrt(2)
+```
+
+```python tests
+import numpy as np
+from qc import Circuit
+def full(circuit, x, y, n):
+    c = Circuit(n)
+    for g, *q in circuit: getattr(c, g)(*q)
+    idx = lambda b: int("".join(map(str, b)), 2)
+    return c.unitary()[idx(y), idx(x)]
+bell = [("h", 0), ("cx", 0, 1)]
+check_close(amplitude(bell, (0, 0), (1, 1), 2), 1 / np.sqrt(2), "a Bell pair")
+rng = np.random.default_rng(6); circ = []
+for _ in range(22):
+    k = rng.integers(3); a, b = rng.choice(4, 2, replace=False)
+    circ.append(("h", int(a)) if k == 0 else ("t", int(a)) if k == 1 else ("cx", int(a), int(b)))
+ys = [(0, 0, 0, 0), (1, 0, 1, 1), (0, 1, 1, 0)]
+check_close([amplitude(circ, (0, 1, 0, 0), y, 4) for y in ys], [full(circ, (0, 1, 0, 0), y, 4) for y in ys], "a random circuit on 4 qubits")
+big = [("h", 0)] + [("cx", i, i + 1) for i in range(59)]
+check_close(amplitude(big, (0,) * 60, (1,) * 60, 60), 1 / np.sqrt(2), "a GHZ state on 60 qubits: impossible as a vector, easy as a path sum")
+```
+
+**Line by line.** The recursion follows the circuit gate by gate. Only $H$ calls itself twice. The current bits and the call stack are all that's stored, thus $n+m$ numbers. For the 60-qubit circuit there are two paths. A state vector would need $2^{60}$ entries, sixteen million terabytes.
+:::
+
+## This module on one page
+
+- $\text P\subseteq\text{BPP}\subseteq\text{BQP}\subseteq\text{PSPACE}$.
+- NP-complete problems are probably *not* in BQP.
+- Sampling from random circuits is hard classically, but not useful by itself.
+- Simulate: small → state vector; Clifford → stabilizers; little entanglement → tensor networks.
+- An advantage is a moving target, since classical methods improve too.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "Quantum computers can compute the uncomputable" | they can't: a classical one can simulate them, slowly |
+| Factoring is NP-complete | it's not known to be, and probably isn't |
+| 50 qubits can never be simulated | it depends on circuit and depth |
+
 ## Challenge questions
 
 **1.** Why does post-selection make quantum computers so powerful (PostBQP = PP), and why is this relevant to sampling hardness arguments?
@@ -249,3 +357,22 @@ for f in (1.0, 0.5, 0.1, 0.01):
 - **Useful, verifiable advantage**: certified randomness, quantum simulation tasks with checkable outputs, and the first fault-tolerant algorithms that are hard for any classical method.
 
 **Read next.** Aaronson, *Quantum Computing since Democritus* (Cambridge, 2013). Hangleiter and Eisert, "Computational advantage of quantum random sampling", *Rev. Mod. Phys.* 95, 035001 (2023). Arute et al., "Quantum supremacy using a programmable superconducting processor", *Nature* 574, 505 (2019). Aaronson and Gottesman, "Improved simulation of stabilizer circuits", *PRA* 70, 052328 (2004).
+
+## Five books, one chapter
+
+:::merge
+all: Quantum computers are probably stronger than classical ones, but not all-powerful.
+nc | has a whole chapter on computer science, from Turing machines to complexity classes and the energy of computation.
+wong | begins with classical complexity, so that the quantum classes have something to be compared with.
+hidary | connects complexity with the thesis of Church and Turing and with random circuit sampling.
+gentle | asks in its last chapter where the power of quantum computing comes from, and what doesn't explain it (section 33.4 here).
+survey | contributes tensor networks, both as rivals and as an application.
+differ: "Quantum parallelism" is a popular explanation that several of the books warn about. Entanglement, interference and contextuality are better candidates, but none of them alone is a sufficient explanation.
+:::
+
+**Further reading on this topic**
+
+:::books
+aaronson | the whole book | Quantum Computing since Democritus: complexity with wit
+dewolf | Chapters 11 to 13 | Lower bounds and complexity classes
+:::

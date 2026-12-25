@@ -4,9 +4,19 @@ part: Part IV · Noise, Errors and Fault Tolerance
 focus: ★★★ Core
 time: 10 h
 summary: How to protect quantum information that can't be copied or looked at. Why quantum error correction seemed impossible and why it isn't; the repetition code, syndrome measurement and the discretisation of errors; Shor's nine-qubit code; the stabilizer formalism (Pauli group, code space, logical operators, distance, [[n,k,d]]); the Knill–Laflamme conditions; CSS codes and the Steane code; the five-qubit perfect code; degeneracy and decoding; and the Gottesman–Knill theorem. Project - exact logical error rates of the five-qubit and Steane codes under depolarising noise with a minimum-weight lookup decoder, and their pseudo-thresholds.
+tag: Protect a state you aren't allowed to look at.
+first: 1,2,3
 ---
 
 Classical error correction is simple: copy the bit three times and take a majority vote. Quantum information seems to forbid every step of that recipe. You can't copy an unknown state (no-cloning), you can't look at it to check for errors (measurement collapses it), and errors are continuous (a qubit can be rotated by any small angle, not just flipped). In 1995 Peter Shor showed that quantum error correction is possible anyway, and by 1997 the theory of stabilizer codes (Gottesman; Calderbank, Rains, Shor and Sloane) had made it systematic. This module is that theory.
+
+:::start
+plain: To protect a message, you repeat it. But a qubit can't be copied, and you may not look at it. The way out: spread it over several qubits, and ask only questions such as "do these two agree?", which say nothing about the content.
+can: explain how errors are found without destroying the state
+can: work with stabilizers
+can: say what the distance of a code means
+words: quantum error correction, syndrome, stabilizer, logical qubit, code distance, parity check, CSS code, Steane code
+:::
 
 ## 23.1 The repetition code, quantum style
 
@@ -242,6 +252,95 @@ A circuit on 1000 qubits uses only H, S, CNOT and Pauli measurements. What does 
 > Clifford circuits create plenty of entanglement (GHZ states, cluster states, every stabilizer code state), yet a classical computer can follow them by updating a table of $n$ stabilizer generators. Universality needs a non-Clifford gate such as $T$ or a Toffoli.
 :::
 
+## 23.7 Errors that announce themselves: erasures
+
+A code of distance $d$ corrects any $\lfloor\frac{d-1}2\rfloor$ errors at *unknown* places. If you know **where** the damage is, it corrects twice as many: any $d-1$. Such a known loss is called an **erasure**: a lost atom, a photon that never arrived.
+
+**Why twice?** For an unknown error you have to tell it from every other possible one. For an erasure you only need to know that the environment holds no information: the code words must look the same on the lost qubits.
+
+**The smallest example** has four qubits and distance 2. Its stabilizers are $XXXX$ and $ZZZZ$, and it stores two logical qubits. It corrects no unknown error at all, since $\lfloor\tfrac12\rfloor = 0$. But if *one known* qubit disappears, the state can be recovered completely: replace it by a fresh one, measure the two stabilizers, and correct on that qubit according to the four possible results.
+
+:::quiz single
+A code has distance 5. What can it correct?
+- [ ] 5 errors at unknown places
+- [ ] 4 errors at unknown places
+- [x] 2 errors at unknown places, or 4 erasures at known places
+- [ ] 2 erasures at most
+> $\lfloor(5-1)/2\rfloor = 2$ and $5-1 = 4$. Mixtures work too, as long as $2\cdot\text{errors}+\text{erasures}\le4$.
+:::
+
+Hardware makes use of it: in some designs with neutral atoms or superconducting "dual-rail" qubits, most errors are turned into detectable erasures. The thresholds are then several times higher than for ordinary errors.
+
+:::exercise Is the loss harmless?
+A set of qubits can be lost without damage exactly if **no logical operator** lives on it alone: every Pauli string that acts only on the lost qubits and commutes with all stabilizers must itself be a product of stabilizers. Write `correctable(stabs, lost)` for a list of Pauli strings such as `["XXXX","ZZZZ"]` and a list of positions.
+:::hint Hint
+Go through all $4^{|\text{lost}|}$ Pauli strings on the lost positions. Build the set of all products of stabilizers (ignore signs) and compare.
+:::
+
+```python starter
+from itertools import product
+
+def correctable(stabs, lost):
+    return len(lost) < 2
+```
+
+```python solution
+from itertools import product
+
+BITS = {"I": (0, 0), "X": (1, 0), "Y": (1, 1), "Z": (0, 1)}
+
+def vec(s):
+    return tuple(b for c in s for b in BITS[c])
+
+def commute(a, b):
+    return sum(a[i] * b[i + 1] + a[i + 1] * b[i] for i in range(0, len(a), 2)) % 2 == 0
+
+def correctable(stabs, lost):
+    S = [vec(s) for s in stabs]
+    group = {tuple([0] * len(S[0]))}
+    for g in S:
+        group |= {tuple(x ^ y for x, y in zip(g, h)) for h in group}
+    n = len(stabs[0])
+    for letters in product("IXYZ", repeat=len(lost)):
+        s = ["I"] * n
+        for pos, c in zip(lost, letters):
+            s[pos] = c
+        v = vec(s)
+        if all(commute(v, g) for g in S) and v not in group:
+            return False
+    return True
+```
+
+```python tests
+from itertools import combinations
+four = ["XXXX", "ZZZZ"]
+check(all(correctable(four, [k]) for k in range(4)), "[[4,2,2]]: any single known loss is harmless")
+check(not correctable(four, [0, 1]), "but not two")
+five = ["XZZXI", "IXZZX", "XIXZZ", "ZXIXZ"]
+check(all(correctable(five, list(c)) for c in combinations(range(5), 2)), "the five-qubit code (distance 3) survives any two losses")
+check(not any(correctable(five, list(c)) for c in combinations(range(5), 3)), "and no three")
+check(correctable(["ZZI", "IZZ"], []) and not correctable(["ZZI", "IZZ"], [0]), "the repetition code can't even lose one qubit")
+```
+
+**Line by line.** A Pauli string becomes a list of bits ($x$ and $z$ for each qubit), a product is an XOR, and two strings commute if the symplectic product is even. A string that commutes with all stabilizers but isn't one of their products is a logical operator. If it fits on the lost qubits, the environment holds logical information. The last test: $Z$ on one qubit is a logical operator of the repetition code, because that code doesn't protect the phase.
+:::
+
+## This module on one page
+
+- Measuring parities reveals the error, not the state.
+- $X$ and $Z$ errors are enough: every error is a combination.
+- Stabilizers: commuting Pauli strings whose value is $+1$ on the code.
+- $[[n,k,d]]$: $n$ physical, $k$ logical qubits, distance $d$.
+- Stabilizer circuits are easy to simulate classically.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "Error correction copies the qubit" | it entangles it with others |
+| A continuous error needs infinitely many corrections | the syndrome measurement turns it into a discrete one |
+| More qubits always help | only below the threshold |
+
 ## Challenge questions
 
 **1.** Verify the Knill–Laflamme conditions for the bit-flip code and the error set $\{I, X_0, X_1, X_2\}$, and show they fail for $\{I, Z_0\}$.
@@ -359,3 +458,21 @@ Both codes turn an error rate $p$ into about $cp^2$: at $p = 10^{-3}$ the logica
 - **Machine-learning decoders**: AlphaQubit (Bausch et al., *Nature* 2024) decodes surface-code data from Google's hardware more accurately than matching-based decoders.
 
 **Read next.** Gottesman, "Stabilizer codes and quantum error correction", PhD thesis, quant-ph/9705052. Nielsen and Chuang, Chapter 10. Terhal, "Quantum error correction for quantum memories", *Rev. Mod. Phys.* 87, 307 (2015). Gidney, "Stim: a fast stabilizer circuit simulator", *Quantum* 5, 497 (2021).
+
+## Five books, one chapter
+
+:::merge
+all: Spread, check parities, correct. Stabilizers are the language in which it's done.
+gentle | begins with three small codes and builds the general framework from them, in two chapters.
+nc | gives the full theory with the conditions for correctability, code constructions and the stabilizer formalism.
+wong | explains the bit-flip, phase-flip and Shor codes with explicit states.
+hidary | gives an overview and points to the current experiments.
+differ: Rieffel and Polak develop the theory from subspaces, Nielsen and Chuang from operators, and today's researchers think almost only in stabilizers. This module starts with the third view and mentions the others.
+:::
+
+**Further reading on this topic**
+
+:::books
+gottesman | the thesis | Stabilizer codes by their inventor, free
+mermin | Chapter 5 | The five-qubit and seven-qubit codes with circuits
+:::

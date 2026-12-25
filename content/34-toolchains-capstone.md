@@ -4,9 +4,19 @@ part: Part VII · Hardware, Complexity and Practice
 focus: ★★★ Core
 time: 10 h + capstone
 summary: From course code to real tools and real decisions. The software stack (OpenQASM 3, Qiskit, Cirq, PennyLane, Stim and PyMatching, OpenFermion, Qualtran, CUDA-Q) and how this course's conventions map onto them, including qubit ordering; transpilation for real devices (basis gates, layout, routing, optimisation) and its costs; fault-tolerant resource estimation, from Hamiltonian to physical qubits and run time; good practice for reproducible, honest quantum computing research; and a capstone that ties the course together. Capstone - an end-to-end resource estimate for the ground-state energy of a 2D quantum magnet with qubitized phase estimation on a surface-code machine, validated against exact diagonalisation on small lattices, plus a menu of research-style capstone projects.
+tag: From the idea to a program that runs, and to a number you can defend.
+first: 1,2,4
 ---
 
 You now know the theory, the algorithms, the noise and its correction, and the hardware. This last module is about practice: the tools people use, the conventions that trip everyone up, how to estimate what a computation will really cost, and how to do work that holds up. It ends with a capstone that uses almost every part of the course.
+
+:::start
+plain: You now know the notes. This module is about playing in an orchestra: with the instruments other people use, in the right key, and so that somebody can check whether you played correctly.
+can: move between Qiskit, Cirq and PennyLane
+can: estimate the resources of an algorithm
+can: plan a small research project
+words: transpilation, quantum SDK, logical qubit, resource estimate, reproducibility, benchmark, random seed
+:::
 
 ## 34.1 The software landscape
 
@@ -188,6 +198,87 @@ Which practices make a quantum computing result more credible?
 > Selecting the best run is a form of post-selection that inflates performance; mitigation without its overhead hides the real cost. Both are common pitfalls in published claims.
 :::
 
+## 34.5 Testing quantum programs
+
+An ordinary test says "input 2, expect 4". A quantum program gives a different result each time, you can't look into it while it's running, and the right answer is often unknown. Nevertheless there are good tests:
+
+1. **Small cases exactly.** For up to about 12 qubits, compute the whole unitary and compare it, up to a global phase, with what it should be.
+2. **Properties instead of values.** $U^\dagger U = I$. The ancillas return to $\ket0$. The number of particles is conserved. The inverse circuit undoes the circuit.
+3. **Two independent ways.** The same quantity by phase estimation and by exact diagonalisation; the same circuit in two libraries.
+4. **Clifford versions of large circuits.** Replace every rotation by the nearest multiple of $\pi/2$. Then a stabilizer simulator can check even hundreds of qubits.
+5. **Statistics instead of equality.** Compare counts with expected probabilities by the $\chi^2$ test.
+
+The $\chi^2$ test sums up the squared deviations, each in units of what's expected:
+
+$$\chi^2 = \sum_k\frac{(\text{observed}_k-\text{expected}_k)^2}{\text{expected}_k} .$$
+
+If the program is right, $\chi^2$ is about the number of outcomes minus one. A value several times as large means: the difference isn't chance.
+
+:::quiz single
+A test compares counts from 1000 shots with exact probabilities and demands agreement within 0.1 %. It fails now and then. What's wrong?
+- [ ] The program
+- [ ] The random number generator
+- [x] The test: 1000 shots scatter by about 1.6 %
+- [ ] Nothing, one should repeat until it passes
+> The standard error is about $\sqrt{0.25/1000}$. A test must allow for the scatter, or use a fixed seed. Repeating until it passes is the worst solution.
+:::
+
+:::exercise A test that knows statistics
+Write `chi2_ok(counts, probs, limit=8.0)`: `counts` is a dictionary bit string → number, `probs` another one with the expected probabilities. Outcomes with probability 0 must not occur at all. Otherwise calculate $\chi^2$ and the number of degrees of freedom $k-1$ ($k$ = number of outcomes with positive probability), and return True if $\chi^2\le k-1+\texttt{limit}\cdot\sqrt{2(k-1)}$. (If $k = 1$, return True when nothing impossible occurred.)
+
+```python starter
+import math
+
+def chi2_ok(counts, probs, limit=8.0):
+    shots = sum(counts.values())
+    return all(abs(counts.get(k, 0) / shots - p) < 0.001 for k, p in probs.items())
+```
+
+```python solution
+import math
+
+def chi2_ok(counts, probs, limit=8.0):
+    shots = sum(counts.values())
+    if any(n > 0 and probs.get(k, 0) <= 0 for k, n in counts.items()):
+        return False
+    possible = {k: p for k, p in probs.items() if p > 0}
+    dof = len(possible) - 1
+    if dof == 0:
+        return True
+    chi2 = sum((counts.get(k, 0) - shots * p) ** 2 / (shots * p) for k, p in possible.items())
+    return chi2 <= dof + limit * math.sqrt(2 * dof)
+```
+
+```python tests
+from qc import Circuit
+import numpy as np
+bell = {"00": 0.5, "11": 0.5}
+check(all(chi2_ok(Circuit(2).h(0).cx(0, 1).run(1000, seed=s), bell) for s in range(40)), "a correct Bell circuit passes, whatever the seed")
+check(not chi2_ok(Circuit(2).h(0).run(1000, seed=1), bell), "a forgotten CNOT is found")
+check(not chi2_ok(Circuit(2).ry(np.pi / 2 + 0.3, 0).cx(0, 1).run(1000, seed=2), bell), "a wrong angle is found")
+check(not chi2_ok({"00": 499, "11": 500, "01": 1}, bell), "an impossible outcome is found")
+check(chi2_ok({"0": 100}, {"0": 1.0}), "a certain outcome")
+```
+
+**Line by line.** Even one count of an impossible outcome is a proof of an error (on a perfect simulator; on real hardware use the noisy probabilities). $\chi^2$ has the mean $k-1$ and the variance $2(k-1)$, so the limit lies eight standard deviations above the mean. That's generous on purpose: with few outcomes $\chi^2$ has a long tail, and a test that raises a false alarm every week is soon ignored. For small expected counts (below about 5) one should put outcomes together.
+:::
+
+## This module on one page
+
+- The libraries differ in style, not in physics. Watch the order of qubits.
+- Transpiling changes the circuit, not its meaning. Verify that.
+- An estimate needs assumptions: error rate, cycle time, code, budget.
+- Fix seeds, save versions, publish the code.
+- State what the result *doesn't* show.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| Bit strings read backwards | test with an asymmetric state such as $\ket{01}$ |
+| Copying old example code | libraries change: note the version |
+| Only the best run is reported | report all, or the median |
+
 ## Challenge questions
 
 **1.** A collaborator's Qiskit simulation of your circuit gives probabilities that look scrambled compared with this course's simulator. What's the likely cause, and how do you check it?
@@ -300,3 +391,20 @@ Each builds on several modules; each has enough depth for a report or a workshop
 Thank you for working through the course. Pick a capstone, start small, check everything against an exact answer, and then go beyond what the exact answer can reach.
 
 **Read next.** Babbush et al., "Encoding electronic spectra in quantum circuits with linear T complexity", *PRX* 8, 041015 (2018). Beverland et al., "Assessing requirements to scale to practical quantum advantage", arXiv:2211.07629. Gidney, "How to factor 2048 bit RSA integers with less than a million noisy qubits" (2025). Harrigan et al., "Expressing and analyzing quantum algorithms with Qualtran", arXiv:2409.04643.
+
+## Five books, one chapter
+
+:::merge
+all: You learn quantum computing by writing programs and by checking them.
+hidary | compares the libraries and shows the same circuit in several of them.
+wong | gives a practical introduction to programming, and advice about careers and next steps.
+survey | teaches the most important professional skill: complete cost estimates from beginning to end.
+differ: Code in printed books is often outdated. Learn the ideas there, and take the syntax from the current documentation.
+:::
+
+**Further reading on this topic**
+
+:::books
+qiskit | the documentation | IBM Quantum Learning: courses with current code, free
+aaronson | the last chapters | How a researcher thinks about claims
+:::

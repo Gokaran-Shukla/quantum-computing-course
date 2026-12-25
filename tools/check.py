@@ -69,8 +69,10 @@ def code_blocks():
             l = lines[i]
             if re.match(r"^:::exercise", l):
                 depth_ex = 1
+            elif depth_ex and re.match(r"^:::\w+", l):      # :::hint blocks may be nested
+                depth_ex += 1
             elif depth_ex and l.strip() == ":::":
-                depth_ex = 0
+                depth_ex -= 1
             m = re.match(r"^```python\s*(\w*)\s*$", l)
             if m:
                 j = i + 1

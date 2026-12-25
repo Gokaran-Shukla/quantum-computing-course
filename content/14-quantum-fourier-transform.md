@@ -4,9 +4,19 @@ part: Part III · Quantum Algorithms
 focus: ★★★ Core
 time: 8 h
 summary: The engine inside phase estimation and Shor's algorithm. The discrete Fourier transform as a unitary on 2ⁿ amplitudes; the product formula that makes the QFT a tensor product of single-qubit phases; the O(n²) circuit of Hadamards and controlled phase rotations, and why it ends with a reversal of the qubits; the approximate QFT with O(n log n) gates; how the QFT turns periodic states into peaks and shifts into phases; the inverse QFT and the semiclassical (measure-as-you-go) QFT; and what the QFT can and cannot do on its own. Project - arithmetic in Fourier space: the Draper adder for constants and for two quantum registers, verified on all inputs.
+tag: The Fourier transform on amplitudes: exponentially fast, with a catch.
+first: 1,2,3,4
 ---
 
 The discrete Fourier transform turns a signal into frequencies. On $N = 2^n$ amplitudes a classical FFT takes $O(N\log N) = O(n2^n)$ operations. A quantum computer applies the same transform to the amplitudes of $n$ qubits with only $O(n^2)$ gates, exponentially fewer. The catch: the result sits in amplitudes you can't read out. The QFT is therefore never used alone; it is the final interference step of algorithms that first prepare a periodic or phase-encoded state.
+
+:::start
+plain: The Fourier transform finds the rhythm in a signal. The quantum version finds the rhythm hidden in a superposition, with astonishingly few gates. But you can't print the spectrum: you only get samples from it.
+can: write down the QFT and its circuit
+can: say what it does to periodic states
+can: explain why it doesn't replace the FFT
+words: quantum Fourier transform, discrete Fourier transform, roots of unity, periodic state, controlled phase gate, semiclassical QFT
+:::
 
 ## 14.1 Definition
 
@@ -260,6 +270,99 @@ check(inverse_qft_circuit(4).count_ops().get("cp", 0) == 6, "n = 4 uses n(n-1)/2
 **Line by line.** The inverse of a product of gates is the product of the inverses in **reverse order**. The forward QFT ends with the SWAPs, so the inverse starts with them; then it walks backwards through the forward circuit. Each $H$ is its own inverse, and each $P(\theta)$ becomes $P(-\theta)$. Within qubit $j$'s block the forward order was $H$, then the rotations from $k = j+1, j+2, \ldots$; reversed, it is the rotations from the largest $k$ down, then $H$. (The controlled phases commute with one another, so their relative order doesn't matter, but the position of $H$ does.)
 :::
 
+## 14.6 A particle on a grid: the QFT as a change between position and momentum
+
+In quantum mechanics the Fourier transform connects position and momentum. The QFT does the same for a particle whose wave function is stored in the amplitudes of a register: $\ket\psi = \sum_x\psi(x)\ket x$ on $N = 2^n$ grid points. Ten qubits hold 1024 points, and thirty hold a billion.
+
+The motion in a potential follows $H = \tfrac{p^2}2 + V(x)$. The two parts don't commute, but each is simple in its own basis: $V$ is diagonal in position, $p^2$ in momentum. So alternate in small steps:
+
+$$e^{-iH\,\delta}\approx e^{-iV\delta/2}\;\cdot\;\mathrm{QFT}\;e^{-ip^2\delta/2}\;\mathrm{QFT}^{-1}\;\cdot\;e^{-iV\delta/2}.$$
+
+(Which of the two transforms is called the inverse depends on the sign convention.) This *split-operator method* is standard on classical computers with the FFT. On a quantum computer each step costs only a number of gates polynomial in $n$, if the phases can be calculated easily.
+
+```python
+import numpy as np
+
+n = 8; N = 2 ** n; L = 20.0
+x = (np.arange(N) - N // 2) * L / N
+p = 2 * np.pi * np.fft.fftfreq(N, L / N)
+V = 0.5 * x ** 2                                             # harmonic oscillator, omega = 1
+psi = np.exp(-((x - 3) ** 2) / 2).astype(complex); psi /= np.linalg.norm(psi)
+
+steps = 200; dt = 2 * np.pi / steps                          # one full period
+for k in range(1, steps + 1):
+    psi = np.exp(-0.5j * V * dt) * psi
+    psi = np.fft.ifft(np.exp(-0.5j * p ** 2 * dt) * np.fft.fft(psi))   # QFT, phases, inverse QFT
+    psi = np.exp(-0.5j * V * dt) * psi
+    if k % 50 == 0:
+        print(f"t = {k * dt / np.pi:.1f} pi   <x> = {np.sum(x * abs(psi) ** 2):+.4f}")
+```
+
+The packet swings from $+3$ to $-3$ and back, like a pendulum, stored on only eight qubits.
+
+:::quiz single
+Why isn't this automatically an exponential speed-up over the classical method?
+- [ ] The QFT is slower than the FFT
+- [x] You must also prepare the initial state and extract the answer by measuring, and both can be expensive
+- [ ] Eight qubits are too few
+- [ ] The phases can't be applied to qubits
+> For one particle on a line the classical computer wins easily. The advantage appears with *many* particles, where the grid has $N^{3\eta}$ points for $\eta$ particles (Module 29).
+:::
+
+:::exercise One split step with qubits
+Write `split_step(psi, V, p, dt)` for one step as above, with the QFT as an explicit unitary matrix instead of `np.fft`. Use $F_{jk} = \tfrac1{\sqrt N}e^{-2\pi ijk/N}$, which matches NumPy's sign, with the momenta `p` in NumPy's order.
+
+```python starter
+import numpy as np
+
+def split_step(psi, V, p, dt):
+    return np.exp(-1j * (V + p ** 2 / 2) * dt) * psi
+```
+
+```python solution
+import numpy as np
+
+def split_step(psi, V, p, dt):
+    N = len(psi)
+    j = np.arange(N)
+    F = np.exp(-2j * np.pi * np.outer(j, j) / N) / np.sqrt(N)
+    half = np.exp(-0.5j * V * dt)
+    return half * (F.conj().T @ (np.exp(-0.5j * p ** 2 * dt) * (F @ (half * psi))))
+```
+
+```python tests
+import numpy as np
+N, L = 64, 16.0
+x = (np.arange(N) - N // 2) * L / N; p = 2 * np.pi * np.fft.fftfreq(N, L / N); V = x ** 2 / 2
+g = np.exp(-x ** 2 / 2).astype(complex); g /= np.linalg.norm(g)
+out = g.copy()
+for _ in range(50): out = split_step(out, V, p, 0.02)
+check_close(np.linalg.norm(out), 1, "the step is unitary")
+check_close(np.vdot(g, out), np.exp(-0.5j), "the ground state only gets the phase exp(-i E t) with E = 1/2", tol=1e-4)
+s = np.exp(-(x - 1) ** 2 / 2 + 2j * x); s /= np.linalg.norm(s)
+free = split_step(s, 0 * V, p, 0.5)
+check_close(np.sum(x * abs(free) ** 2), 1 + 2 * 0.5, "a free packet with momentum 2 moves by 2 t", tol=1e-3)
+```
+
+**Line by line.** Half a step of the potential, then to momentum space, a full step of kinetic energy, back, and the second half of the potential. The symmetric order makes the error of a step of order $\delta^3$. $F$ is the matrix of the (inverse) QFT, applied here directly; on a quantum computer it's the circuit of section 14.3.
+:::
+
+## This module on one page
+
+- $\mathrm{QFT}\ket j = \tfrac1{\sqrt N}\sum_k e^{2\pi ijk/N}\ket k$.
+- The output is a product state: that's why the circuit is short.
+- About $n^2/2$ gates, compared with $n2^n$ steps of the FFT.
+- Period $r$ in, peaks at multiples of $N/r$ out.
+- Small rotations can be left out.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "It speeds up every FFT" | neither input nor output are ordinary numbers |
+| Forgetting the final swaps | the qubits come out in reverse order |
+| The sign of the exponent | conventions differ: test with a small example |
+
 ## Challenge questions
 
 **1.** Prove the product formula from the definition.
@@ -390,3 +493,22 @@ for m0 in [2, 3, 4, 5, 6, None]:
 - **QFT on qudits and continuous variables**: on harmonic-oscillator modes the Fourier transform is a free 90° rotation in phase space, one reason bosonic codes (GKP) are attractive.
 
 **Read next.** Nielsen and Chuang, Chapter 5.1–5.2. Coppersmith, "An approximate Fourier transform useful in quantum factoring", IBM report RC19642 (1994). Draper, "Addition on a quantum computer" (2000). Griffiths and Niu, "Semiclassical Fourier transform for quantum computation", *Phys. Rev. Lett.* 76 (1996).
+
+## Five books, one chapter
+
+:::merge
+all: A product formula turns an exponential sum into a short circuit, and periodicity becomes visible.
+nc | derives the circuit from the product formula in the classic way.
+gentle | builds it recursively and generalises it to other groups in an appendix.
+wong | starts with sound and musical chords.
+hidary | treats it as one item of the "canon", with code.
+survey | lists where it's used today and what it costs on a fault-tolerant machine.
+differ: Signs, bit order and the final swaps differ between books and libraries. That's the most common reason for a wrong QFT program.
+:::
+
+**Further reading on this topic**
+
+:::books
+mermin | Chapter 3 | The QFT with great attention to detail
+dewolf | Chapter 4 | The Fourier transform, classical and quantum
+:::

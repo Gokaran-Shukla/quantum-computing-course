@@ -4,9 +4,19 @@ part: Part II · Quantum Information
 focus: ★★☆ Important
 time: 7 h
 summary: The experiment that rules out a classical explanation of quantum correlations. The EPR argument and local hidden variables; the CHSH inequality derived from scratch; the quantum violation 2√2 with the optimal measurement angles, and Tsirelson's bound proved with operator algebra; the CHSH game, where entangled players win 85.4 % against the classical 75 %; the GHZ–Mermin game, won with certainty; experiments, loopholes and the 2015 loophole-free tests; and what nonlocality buys you: device-independent randomness and cryptography, and self-testing. Project - certified randomness from CHSH data with finite statistics and noisy entanglement.
+tag: The experiment that shows: the world can't be both local and predetermined.
+first: 1,2,3,4
 ---
 
 In 1935 Einstein, Podolsky and Rosen argued that quantum mechanics must be incomplete: the perfect correlations of an entangled pair, they said, must come from hidden properties carried by each particle. In 1964 John Bell showed that this idea makes a **testable prediction**: an inequality that every local hidden-variable theory obeys and quantum mechanics violates. Experiments since 1972, and decisively in 2015, side with quantum mechanics. For quantum computing this is not just philosophy. Bell violations certify that a device is truly quantum without trusting its inner workings, which is the basis of device-independent cryptography and certified randomness.
+
+:::start
+plain: Two players in separate rooms get random questions and win if their answers fit together. With any plan made beforehand they win at most three times out of four. With entangled qubits they win about 85 times out of 100. That has been tested.
+can: derive the classical limit
+can: play the CHSH game with quantum strategy
+can: say what the experiments rule out
+words: Bell inequality, CHSH game, local hidden variables, nonlocality, loophole, contextuality, entanglement
+:::
 
 ## 11.1 Local hidden variables
 
@@ -245,6 +255,103 @@ Two black-box devices produce a CHSH value $S = 2.5$ over many rounds. What can 
 > Classical programs (local hidden variables) cannot exceed $S = 2$. The Pironio bound turns the observed violation into min-entropy. Only $S = 2\sqrt2$ certifies a perfect Bell pair; $S = 2.5$ certifies a partially entangled or noisy one.
 :::
 
+## 11.8 The magic square: a puzzle that can't be filled in
+
+Bell's argument needs statistics. This one needs only counting (Mermin and Peres, 1990). Look at nine observables of two qubits:
+
+| | | | product of the row |
+|---|---|---|---|
+| $X\otimes I$ | $I\otimes X$ | $X\otimes X$ | $+I$ |
+| $I\otimes Z$ | $Z\otimes I$ | $Z\otimes Z$ | $+I$ |
+| $X\otimes Z$ | $Z\otimes X$ | $Y\otimes Y$ | $+I$ |
+| **product of the column:** $+I$ | $+I$ | $-I$ | |
+
+The three observables in each row and each column commute, so they can be measured together, and their product is as shown.
+
+Suppose each observable **had** a definite value, $+1$ or $-1$, before you look. Then write the values into the square. The product of all nine numbers, calculated by rows, is $(+1)(+1)(+1) = +1$. Calculated by columns, it's $(+1)(+1)(-1) = -1$. **The same nine numbers can't have two different products.** So such values don't exist.
+
+This holds for *every* state, even for unentangled ones. The property behind it is called **contextuality**: the result of a measurement can't be thought of as a value that exists independently of what else is measured with it. It may be one of the sources of quantum speed-up: for systems with an odd number of levels, contextuality is exactly what magic states add to circuits that are otherwise easy to simulate (Howard and others, 2014). For qubits the picture is subtler, since the Pauli measurements of this square already show it.
+
+**As a game.** A referee asks Alice for a row (three signs with product $+1$) and Bob for a column (product $+1$, $+1$ or $-1$). They win if they agree on the square where row and column cross. Classically they win at most 8 out of 9 times. With two Bell pairs they win always.
+
+:::quiz single
+What exactly does the magic square contradict?
+- [ ] That measurements disturb a system
+- [x] That every observable has a value which doesn't depend on what's measured along with it
+- [ ] That commuting observables can be measured together
+- [ ] That the qubits are entangled
+> The argument uses only products of commuting operators. No state appears in it.
+:::
+
+:::exercise Verify the square, and the classical limit
+Write `square_ok(sq)`: `sq` is a 3×3 list of Pauli strings. Return True if all entries within each row and column commute, the row products are $+I$, and the column products are $+I, +I, -I$. Then write `classical_best()`: the largest number of the nine (row, column) questions that a deterministic strategy can win. (Alice fixes three signs for each row, Bob for each column.)
+:::hint Hint
+For the second part: Alice's nine signs and Bob's nine signs, with the product rules. For each row there are 4 allowed answers, so 64 strategies each: 4096 pairs.
+:::
+
+```python starter
+import numpy as np
+from itertools import product
+from qc import pauli
+
+def square_ok(sq):
+    return len(sq) == 3
+
+def classical_best():
+    return 9
+```
+
+```python solution
+import numpy as np
+from itertools import product
+from qc import pauli
+
+def square_ok(sq):
+    M = [[pauli(s) for s in row] for row in sq]
+    lines = [(M[i], 1) for i in range(3)] + [([M[i][j] for i in range(3)], -1 if j == 2 else 1) for j in range(3)]
+    for (a, b, c), sign in lines:
+        if not all(np.allclose(p @ q, q @ p) for p, q in ((a, b), (a, c), (b, c))):
+            return False
+        if not np.allclose(a @ b @ c, sign * np.eye(4)):
+            return False
+    return True
+
+def classical_best():
+    plus = [s for s in product((1, -1), repeat=3) if np.prod(s) == 1]
+    minus = [s for s in product((1, -1), repeat=3) if np.prod(s) == -1]
+    best = 0
+    for rows in product(plus, repeat=3):
+        for cols in product(plus, plus, minus):
+            best = max(best, sum(rows[i][j] == cols[j][i] for i in range(3) for j in range(3)))
+    return best
+```
+
+```python tests
+good = [["XI", "IX", "XX"], ["IZ", "ZI", "ZZ"], ["XZ", "ZX", "YY"]]
+check(square_ok(good), "the square of Mermin and Peres")
+check(not square_ok([["XI", "IX", "XX"], ["IZ", "ZI", "ZZ"], ["XZ", "ZX", "II"]]), "a changed square is rejected")
+check(classical_best() == 8, "no classical plan wins more than 8 of the 9 questions")
+```
+
+**Line by line.** `lines` lists the three rows and three columns with the sign that their product should have. Commuting is checked pair by pair. In the second function, `rows[i][j]` is Alice's sign for square $(i,j)$ and `cols[j][i]` is Bob's. If all nine agreed, both would describe the same filled square, which is impossible, so 8 is the maximum.
+:::
+
+## This module on one page
+
+- Local hidden variables imply $|S|\le2$. Quantum mechanics reaches $2\sqrt2$.
+- CHSH game: 75 % classically, $\cos^2(\pi/8)\approx85.4\,\%$ with entanglement.
+- The GHZ game is won with certainty.
+- The loopholes have been closed since 2015.
+- No signal can be sent: each side alone sees randomness.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "Bell proved that quantum mechanics is right" | he found a limit for local theories; experiments decide |
+| "Any entangled state violates it with any measurement" | the angles must be chosen well |
+| "85 % means that Alice knows Bob's question" | she doesn't: only the comparison shows the correlation |
+
 ## Challenge questions
 
 **1.** Verify $\mathcal B^2 = 4I - [A,A'][B,B']$ for $\mathcal B = AB + AB' + A'B - A'B'$ (with Alice's operators commuting with Bob's and all squaring to $I$).
@@ -358,3 +465,21 @@ for n in [1000, 10000, 100000, 1000000]:
 - **Quantum correlations and complexity.** $\mathsf{MIP}^* = \mathsf{RE}$ also resolved Connes' embedding problem (negatively) and Tsirelson's problem about commuting versus tensor-product models of correlations, linking quantum information to operator algebras.
 
 **Read next.** Brunner et al., "Bell nonlocality", *Rev. Mod. Phys.* 86 (2014). Hensen et al., "Loophole-free Bell inequality violation using electron spins separated by 1.3 kilometres", *Nature* 526 (2015). Pironio et al., "Random numbers certified by Bell's theorem", *Nature* 464 (2010). Mermin, "Quantum mysteries revisited", *Am. J. Phys.* 58 (1990).
+
+## Five books, one chapter
+
+:::merge
+all: No theory with local, predetermined values can reproduce the correlations of entangled particles.
+nc | derives the inequality in the calm style of a mathematics text.
+gentle | tells the story of the EPR paradox and Bell's answer, and discusses possible objections.
+wong | calculates one game completely, with all angles.
+hidary | runs the test as a program.
+differ: Physicists speak of inequalities, computer scientists of games. The game version is easier to remember, the inequality is what the laboratory measures. They're the same statement.
+:::
+
+**Further reading on this topic**
+
+:::books
+bernhardt | Chapter 5 | Bell's inequality in simple words
+preskill | Chapter 4 | Nonlocality, with full derivations
+:::

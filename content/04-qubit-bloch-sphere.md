@@ -4,9 +4,19 @@ part: Part I · Foundations
 focus: ★★★ Core
 time: 7 h
 summary: A complete picture of one qubit. Why a qubit state needs only two real angles once normalisation and global phase are removed; the Bloch sphere and the Bloch vector (⟨X⟩, ⟨Y⟩, ⟨Z⟩); the six cardinal states; why orthogonal states are antipodal and the overlap formula |⟨ψ|φ⟩|² = (1 + r·s)/2; every single-qubit gate as a rotation of the sphere; how physical qubits (spins, photons, atoms, superconducting circuits) realise it; and where the picture stops working. Project - map any 2×2 unitary to its rotation axis and angle and its 3×3 rotation matrix, and visualise the two-to-one correspondence between SU(2) and SO(3).
+tag: One qubit as a point on a globe: the picture that makes gates easy to see.
+first: 1,2,3
 ---
 
 One qubit has a complete, exact geometric picture: the **Bloch sphere**. Every pure state is a point on a sphere, every gate is a rotation, and every measurement is a projection onto an axis. Develop a feel for it now; nothing like it exists for two or more qubits, but almost every multi-qubit intuition starts from this one.
+
+:::start
+plain: Picture a globe. The north pole is 0, the south pole is 1, and every other place is a mixture with a certain phase. Gates turn the globe. Measuring asks: north or south?
+can: place any qubit state on the sphere
+can: see a gate as a rotation
+can: say what the picture can't show
+words: Bloch sphere, Bloch vector, global phase, relative phase, Pauli matrices, rotation gate
+:::
 
 ## 4.1 Two angles are enough
 
@@ -364,6 +374,86 @@ Two qubits are in a Bell state. What do the per-qubit Bloch vectors show?
 > Each qubit on its own is maximally mixed: $\langle X\rangle = \langle Y\rangle = \langle Z\rangle = 0$. All the information is in the correlations ($\langle XX\rangle = \langle ZZ\rangle = 1$, $\langle YY\rangle = -1$), which the per-qubit spheres cannot show. A shrunken Bloch vector is a signature of entanglement (or noise).
 :::
 
+## 4.6 How different are two states? Angles on the sphere
+
+Two pure states with Bloch vectors $\vec a$ and $\vec b$ at an angle $\gamma$ have the overlap
+
+$$|\braket ab|^2 = \frac{1 + \vec a\cdot\vec b}2 = \cos^2\frac\gamma2 .$$
+
+Read it on the globe:
+
+| Angle $\gamma$ on the sphere | Overlap | Meaning |
+|---|---|---|
+| 0° | 1 | the same state |
+| 90° | ½ | *mutually unbiased*: one is completely uncertain in the other's basis |
+| 180° | 0 | orthogonal: can be told apart with certainty |
+
+Orthogonal states aren't at right angles on the sphere: they're **opposite** each other. That's the factor ½ in every formula of this module, and the most frequent source of confusion.
+
+**Two uses.** A measurement along $\vec b$ gives "yes" with the probability above, so you can read all one-qubit probabilities from the picture. And the distance along the sphere tells how long a gate must take: a field that turns the vector with angular speed $\Omega$ can't bring $\vec a$ to $\vec b$ in less time than $\gamma/\Omega$. That's the simplest *quantum speed limit*.
+
+:::quiz single
+Two states are 60° apart on the Bloch sphere. What's their overlap $|\braket ab|^2$?
+- [ ] ½
+- [ ] ¼
+- [x] ¾
+- [ ] $\sqrt3/2$
+> $\cos^2 30° = \tfrac34$. Half of the angle on the sphere goes into the formula.
+:::
+
+:::exercise As far apart as possible
+Four states on the sphere can have equal distances from each other: the corners of a tetrahedron. Write `tetrahedron()`, returning a list of four normalised one-qubit states, each pair with overlap $\tfrac13$. Start with $\ket0$.
+:::hint Hint
+$\cos^2(\gamma/2) = \tfrac13$ fixes the angle from the north pole. The other three are spread evenly in $\phi$, at 0°, 120° and 240°.
+:::
+
+```python starter
+import numpy as np
+
+def tetrahedron():
+    return [np.array([np.cos(t), np.sin(t)]) for t in (0, np.pi / 4, np.pi / 2, 3 * np.pi / 4)]
+```
+
+```python solution
+import numpy as np
+
+def tetrahedron():
+    a, b = np.sqrt(1 / 3), np.sqrt(2 / 3)
+    states = [np.array([1, 0], dtype=complex)]
+    for k in range(3):
+        states.append(np.array([a, b * np.exp(2j * np.pi * k / 3)]))
+    return states
+```
+
+```python tests
+import numpy as np
+from itertools import combinations
+s = tetrahedron()
+check_close(len(s), 4, "four states")
+check(all(abs(np.linalg.norm(v) - 1) < 1e-9 for v in s), "all normalised")
+check_close([abs(np.vdot(a, b)) ** 2 for a, b in combinations(s, 2)], [1 / 3] * 6, "every pair has overlap 1/3")
+check_close(sum(np.outer(v, np.conj(v)) for v in s) / 2, np.eye(2), "together they form a measurement (half their projectors add up to I)")
+```
+
+**Line by line.** $\ket0$ has overlap $|a|^2 = \tfrac13$ with each of the others. Two of the others have overlap $|\tfrac13 + \tfrac23e^{\pm2\pi i/3}|^2 = |\tfrac13-\tfrac13\pm\tfrac{i}{\sqrt3}|^2 = \tfrac13$. The last test shows why physicists like these four: scaled by ½, they form one measurement (a "SIC-POVM") that reveals all about a qubit when repeated often enough.
+:::
+
+## This module on one page
+
+- $\ket\psi = \cos\tfrac\theta2\ket0 + e^{i\phi}\sin\tfrac\theta2\ket1$: two angles are enough.
+- The Bloch vector is $(\expval X, \expval Y, \expval Z)$.
+- A global phase is invisible. A relative phase isn't.
+- Opposite points are orthogonal states.
+- One sphere per qubit doesn't show entanglement.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| $\theta$ instead of $\theta/2$ in the state | half angles in states, full angles on the sphere |
+| "$\ket0$ and $\ket1$ are at 90°" | at 180° on the sphere |
+| Drawing two entangled qubits as two arrows | both arrows have length 0 |
+
 ## Challenge questions
 
 **1.** Show that the map $\ket\psi\mapsto\vec r$ takes the global-phase equivalence classes of unit vectors in $\C^2$ one-to-one onto the unit sphere.
@@ -496,3 +586,21 @@ plt.show()
 - **Geometric and holonomic gates** implement rotations through geometric (Berry) phases accumulated along closed paths on the sphere, aiming at robustness to certain control errors.
 
 **Read next.** Nielsen and Chuang, Section 1.2 and Exercise 4.6. Sakurai and Napolitano, *Modern Quantum Mechanics*, Chapter 3 (rotations and spin-½). Vandersypen and Chuang, "NMR techniques for quantum control and computation", *Rev. Mod. Phys.* 76 (2004).
+
+## Five books, one chapter
+
+:::merge
+all: Any one-qubit state is a point on the sphere, and any one-qubit gate is a rotation.
+wong | reaches the sphere by trigonometry alone and practises it with a board game.
+gentle | explains several geometric views of the state space, and why the global phase drops out.
+nc | needs half a page for the picture, and uses it in the chapter on circuits and again for noise.
+hidary | shows it beside the operators and their code.
+differ: Nielsen and Chuang mention the sphere early and warn that it has no simple version for many qubits. Take the warning seriously: it's a picture of *one* qubit.
+:::
+
+**Further reading on this topic**
+
+:::books
+bernhardt | Chapters 2 and 3 | Spin and vectors with little mathematics
+sakurai | Chapters 1 and 3 | Spin one-half in full quantum mechanics
+:::

@@ -4,7 +4,7 @@
 
 **🌐 Website: <https://gokaran-shukla.github.io/quantum-computing-course/>**
 
-**34 modules · 122 quizzes · 87 auto-graded Python exercises · 54 auto-graded circuit challenges · 54 interactive simulations · 34 research-style projects with full solutions**, plus a [cheat sheet](https://gokaran-shukla.github.io/quantum-computing-course/cheatsheet.html), a Quantum Lab and a Practice Arena.
+**39 modules · 176 quizzes · 135 auto-graded Python exercises · 54 auto-graded circuit challenges · 57 interactive simulations · 39 research-style projects with full solutions**, plus a [cheat sheet](https://gokaran-shukla.github.io/quantum-computing-course/cheatsheet.html), a Quantum Lab and a Practice Arena.
 
 Every module combines full mathematical derivations with things you can touch:
 
@@ -15,6 +15,23 @@ Every module combines full mathematical derivations with things you can touch:
 - **auto-graded Python exercises** and **auto-graded circuit challenges**, each with a line-by-line solution;
 - after every module, a **project**: a brief to plan from, milestones, and a complete solution explained line by line;
 - the **open research problems** of each topic, with reading lists.
+
+## Five books, one course
+
+Every module merges what five standard books teach about its topic:
+
+1. *Quantum Computation and Quantum Information* (Nielsen and Chuang)
+2. *Quantum Computing: A Gentle Introduction* (Rieffel and Polak)
+3. *Introduction to Classical and Quantum Computing* (Wong; free PDF)
+4. *Quantum Computing: An Applied Approach* (Hidary)
+5. *Quantum Algorithms: A Survey of Applications and End-to-end Complexities* (Dalzell and others; open access)
+
+- Each module ends with **Five books, one chapter**: what the books agree on, what each one adds, and where they differ.
+- The page [Five books, one course](https://gokaran-shukla.github.io/quantum-computing-course/five-books.html) maps every chapter of all five to the sections here.
+- **Part VIII** adds what the course lacked before: classical computing, quantum information theory, other models of computation, applications counted end to end, and networks, sensors and clocks.
+- **Easier to start:** plain-words introductions, tap-to-explain vocabulary, a *First reading only* switch, reading times, and a one-page summary in every module.
+
+The text, programs and exercises are original. The books were consulted through their published tables of contents, and nothing is copied from them.
 
 ## Contents
 
@@ -27,6 +44,7 @@ Every module combines full mathematical derivations with things you can touch:
 | V · Near-term algorithms | VQE · QAOA and optimisation · Quantum machine learning |
 | VI · Chemistry and materials | Second quantisation and fermion-to-qubit mappings · Quantum chemistry · Spin and Hubbard models |
 | VII · Hardware, complexity, practice | Hardware platforms · Complexity and classical simulation · Real toolchains and the capstone |
+| VIII · The complete picture | Classical computing · Quantum information theory · Other models: one-way, adiabatic, topological, photonic · Applications end to end · Networks, sensing and clocks |
 
 ## Run it locally
 

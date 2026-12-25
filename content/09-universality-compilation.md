@@ -4,9 +4,19 @@ part: Part I · Foundations
 focus: ★★☆ Important
 time: 9 h
 summary: Why a handful of gates can build any computation, and how real compilers do it. Exact universality of CNOT plus single-qubit gates via two-level unitaries and Givens rotations; finite universal gate sets such as Clifford+T and why the Clifford group alone is not enough; the Solovay–Kitaev theorem and number-theoretic synthesis; the counting argument showing that almost every unitary needs exponentially many gates; error budgets for approximate compilation; and the compilation pipeline (decomposition, layout and routing on restricted connectivity, optimisation). Project - a small transpiler that decomposes, routes onto a line of qubits with SWAPs, optimises, and proves its output equivalent.
+tag: Why a handful of gates is enough, and how a compiler uses them well.
+first: 1,2,5
 ---
 
 You now know dozens of gates. Which of them do you actually *need*? This module proves that CNOT plus single-qubit gates can build **any** unitary exactly, that a **finite** set such as $\{H, T, \text{CNOT}\}$ can approximate any unitary efficiently, and that almost every unitary is nevertheless astronomically expensive. Then it opens the black box of the **compiler** that turns your circuit into pulses on a chip with limited connectivity.
+
+:::start
+plain: Twenty-six letters are enough for every book, although most random strings of letters mean nothing. In the same way a few gates are enough for every quantum computation, although most conceivable computations would need absurdly long circuits.
+can: say what "universal" means, exactly and approximately
+can: explain the Solovay–Kitaev theorem
+can: follow a circuit through a compiler
+words: universal gate set, Solovay–Kitaev theorem, transpiler, T count, Clifford group, circuit optimisation, coupling map
+:::
 
 ## 9.1 Exact universality: two-level unitaries
 
@@ -284,6 +294,82 @@ Which steps can a transpiler use to reduce the CNOT count of a circuit?
 > SWAPs cost three CNOTs each, so they increase the count. A good layout reduces routing SWAPs; commutation and resynthesis expose and remove redundancy.
 :::
 
+## 9.6 How far can a compiled circuit drift?
+
+A compiler replaces each ideal gate $U_j$ by an approximation $V_j$ with a small error $\|U_j - V_j\|\le\epsilon_j$. After a million gates, is the result still any good? Yes, and the reason is one of the most useful inequalities in the field:
+
+$$\|U_m\cdots U_1 - V_m\cdots V_1\|\ \le\ \sum_{j=1}^m\|U_j - V_j\| .$$
+
+**Errors add up. They don't multiply or explode.** The proof is a short trick: exchange the gates one after the other and look at each single exchange. Because unitaries don't stretch anything, the gates before and after can't enlarge the difference.
+
+**And the results?** If two circuits differ by at most $E$ in this norm, every measurement probability differs by at most $2E$. So to get probabilities right within 1 % from a circuit with $m = 10^6$ gates, each gate must be accurate to $5\cdot10^{-9}$. That sounds terrible, but by Solovay–Kitaev, or better methods, each extra digit costs only a few more $T$ gates: about $3\log_2(1/\epsilon)$ of them per rotation, here about 83.
+
+Compare it with a classical chaotic system, where a small error grows exponentially. Quantum evolution is linear and keeps distances, so it doesn't.
+
+:::quiz single
+Every gate in a circuit has error at most $10^{-4}$, and there are 500 gates. What can you guarantee about the total error in the operator norm?
+- [ ] At most $10^{-4}$
+- [x] At most $0.05$
+- [ ] At most $500\cdot2^{500}\cdot10^{-4}$
+- [ ] Nothing
+> $500\cdot10^{-4}$. If the errors have random signs, the real one is often much smaller, about $\sqrt{500}\cdot10^{-4}$.
+:::
+
+:::exercise Check the bound
+Write `drift(ideal, real)`: two lists of unitary matrices (the first is applied first). Return a pair: the true error $\|U_m\cdots U_1 - V_m\cdots V_1\|$ in the operator norm, and the bound $\sum_j\|U_j-V_j\|$.
+
+```python starter
+import numpy as np
+
+def drift(ideal, real):
+    norm = lambda A: np.max(np.abs(A))
+    return norm(ideal[-1] - real[-1]), sum(norm(u - v) for u, v in zip(ideal, real))
+```
+
+```python solution
+import numpy as np
+
+def drift(ideal, real):
+    norm = lambda A: np.linalg.norm(A, 2)
+    P, Q = np.eye(ideal[0].shape[0]), np.eye(ideal[0].shape[0])
+    for u, v in zip(ideal, real):
+        P, Q = u @ P, v @ Q
+    return norm(P - Q), sum(norm(u - v) for u, v in zip(ideal, real))
+```
+
+```python tests
+import numpy as np
+from qc import Rx, Ry, Rz
+n, e = 200, 1e-3
+true, bound = drift([Rx(0.3)] * n, [Rx(0.3 + e)] * n)
+check_close(bound, n * 2 * np.sin(e / 4), "bound: n times the error of one gate")
+check(true <= bound and true > 0.98 * bound, "errors in the same direction nearly reach the bound")
+rng = np.random.default_rng(5)
+ideal = [f(t) for f, t in zip(rng.choice([Rx, Ry, Rz], n), rng.uniform(0, 6, n))]
+real = [Rz(d) @ u for u, d in zip(ideal, rng.normal(0, e, n))]
+true, bound = drift(ideal, real)
+check(true < bound / 3, "random errors stay far below it")
+```
+
+**Line by line.** `np.linalg.norm(A, 2)` is the largest singular value, which is the operator norm. The products are built up with the later gate on the left. The first test is the worst case, where all errors point in the same direction (a coherent error). In the second one they partly cancel. Module 22 returns to that difference.
+:::
+
+## This module on one page
+
+- One-qubit gates and CNOT produce every unitary exactly.
+- $\{H, T, \text{CNOT}\}$ approximates every unitary as closely as you like.
+- The cost grows only with the logarithm of the accuracy.
+- Most unitaries on $n$ qubits need exponentially many gates. Useful algorithms are the exceptions.
+- A compiler decomposes, places, routes, and simplifies.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "Universal means efficient" | it only means possible |
+| Clifford gates alone are universal | they aren't: add $T$ |
+| Counting only gates | on fault-tolerant machines count $T$ gates, on today's count two-qubit gates |
+
 ## Challenge questions
 
 **1.** Show that the Clifford group on one qubit (up to phase) is finite, so $\{H, S\}$ cannot be universal.
@@ -464,3 +550,22 @@ print("30 random programs: equivalent, and every CNOT acts on neighbours")
 - **Compilation for error-corrected machines** ("lattice surgery" scheduling, magic-state factory placement, routing of logical qubits) is a new and very active field (Module 24).
 
 **Read next.** Nielsen and Chuang, Sections 4.5–4.6 and Appendix 3 (Solovay–Kitaev). Dawson and Nielsen, "The Solovay–Kitaev algorithm", *Quantum Inf. Comput.* 6 (2006). Li, Ding and Xie, "Tackling the qubit mapping problem for NISQ-era quantum devices" (SABRE), ASPLOS 2019.
+
+## Five books, one chapter
+
+:::merge
+all: A small discrete gate set is universal, and approximation is cheap.
+nc | contains the full proofs, from two-level unitaries to an appendix on Solovay–Kitaev, and the bound of section 9.6.
+gentle | states the same results with less machinery, and explains the standard circuit model.
+wong | gives the idea and a list of universal sets.
+hidary | connects it with Gottesman–Knill: which gates make a circuit hard to simulate.
+survey | gives today's cost figures for rotations and logical gates.
+differ: The proof in textbooks isn't what compilers do. Modern methods for $R_z$ rotations are far shorter than the general Solovay–Kitaev construction.
+:::
+
+**Further reading on this topic**
+
+:::books
+barenco | the whole paper | Exact decompositions
+kitaev | Chapter 8 | Approximation theorems by one of their inventors
+:::

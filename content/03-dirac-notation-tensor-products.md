@@ -4,9 +4,19 @@ part: Part I · Foundations
 focus: ★★★ Core
 time: 8 h
 summary: The language of quantum computing. Kets, bras and brakets; outer products, projectors and the resolution of the identity; writing operators as sums of ketbras; expectation values; the tensor product of vectors, spaces and operators and how a multi-qubit basis is indexed; the rules for computing with tensor products; applying a gate to one qubit of many; the Hadamard transform on n qubits; and a first test for whether a two-qubit state is a product or entangled. Project - the fast Walsh–Hadamard transform, the Fourier spectrum of Boolean functions, and how a quantum computer samples it.
+tag: The shorthand of quantum mechanics, and how to describe several qubits at once.
+first: 1,2,3,4,5
 ---
 
 Paul Dirac's notation turns linear algebra into something you can do in your head. It is how every quantum computing paper is written, and once you are fluent, calculations that look like pages of matrices become two lines. The second half of the module covers the **tensor product**, the operation that combines qubits into a register and the mathematical home of entanglement.
+
+:::start
+plain: Dirac's notation is shorthand, as notes are for music. The tensor product is the rule for putting systems side by side: two coins have four joint results, three have eight. Quantum states follow the same counting.
+can: read and write kets, bras and operators
+can: build multi-qubit states and gates
+can: tell a product state from an entangled one
+words: ket, bra, tensor product, projector, product state, entanglement, expectation value, observable
+:::
 
 ## 3.1 Kets, bras and brakets
 
@@ -454,6 +464,94 @@ check(isinstance(pauli_expectation(b, "XX"), float), "returns a float")
 - For the Bell state, $\langle YY\rangle = -1$ because $Y\otimes Y\ket{00} = (i)(i)\ket{11} = -\ket{11}$: the phases of $Y$ matter.
 :::
 
+## 3.7 Probability theory in the same clothes
+
+Much that looks strange about tensor products is not quantum at all. Compare an ordinary random bit with a qubit:
+
+| | Random bits | Qubits |
+|---|---|---|
+| State | probabilities $(p_0, p_1)$, $p_i\ge0$, $\sum p_i = 1$ | amplitudes $(a_0, a_1)$, $\sum|a_i|^2 = 1$ |
+| Two systems | $p\otimes q$, four entries | $a\otimes b$, four entries |
+| Allowed changes | **stochastic** matrices: columns add up to 1 | **unitary** matrices |
+| Change only the first system | $M\otimes I$ | $U\otimes I$ |
+| Not a product | *correlated* | *entangled* |
+| Cancelling possible? | no, all entries are positive | **yes** |
+
+So "$n$ systems need $2^n$ numbers" holds for coins as well. Nobody would say that a hundred coins calculate with $2^{100}$ values at once. What's really new in the right column is the last row: amplitudes can cancel, and that allows interference and correlations that no coins can show (Module 11).
+
+```python
+import numpy as np
+
+flip = np.array([[0.5, 0.5], [0.5, 0.5]])                   # toss the coin again
+H = np.array([[1, 1], [1, -1]]) / np.sqrt(2)
+start = np.array([1, 0])
+print("coin tossed twice :", flip @ flip @ start)            # still random
+print("Hadamard twice    :", np.round((H @ H @ start) ** 2, 12))   # certain again
+```
+
+:::quiz single
+Two coins are glued together so that they always land on the same side: $p = (\tfrac12, 0, 0, \tfrac12)$. What does this show?
+- [ ] They're entangled
+- [x] Perfect correlation in *one* basis is possible without quantum mechanics
+- [ ] $p$ is a product of two distributions
+- [ ] It violates a Bell inequality
+> The Bell state $\tfrac1{\sqrt2}(\ket{00}+\ket{11})$ gives the same results in the $Z$ basis. It differs because the correlation is still perfect after both sides change to another basis (Module 7).
+:::
+
+:::exercise Noise on one of several bits
+Write `noisy(p, k, eps)`: $p$ is a probability vector for $n$ bits (bit 0 leftmost). Bit $k$ is flipped with probability `eps`, and the others stay as they are. Return the new vector.
+:::hint Hint
+Build $I\otimes\cdots\otimes M\otimes\cdots\otimes I$ with $M = \begin{pmatrix}1-\epsilon&\epsilon\\\epsilon&1-\epsilon\end{pmatrix}$, or reshape.
+:::
+
+```python starter
+import numpy as np
+
+def noisy(p, k, eps):
+    p = np.asarray(p, dtype=float)
+    return (1 - eps) * p + eps * p[::-1]
+```
+
+```python solution
+import numpy as np
+
+def noisy(p, k, eps):
+    p = np.asarray(p, dtype=float)
+    n = int(np.log2(p.size))
+    M = np.array([[1 - eps, eps], [eps, 1 - eps]])
+    t = p.reshape(2 ** k, 2, 2 ** (n - k - 1))
+    return np.einsum("ab,xby->xay", M, t).reshape(-1)
+```
+
+```python tests
+import numpy as np
+check_close(noisy([1, 0], 0, 0.1), [0.9, 0.1], "one bit")
+check_close(noisy([1, 0, 0, 0], 1, 0.25), [0.75, 0.25, 0, 0], "the second of two bits")
+check_close(noisy([0.5, 0, 0, 0.5], 0, 0.5), [0.25] * 4, "full noise destroys the correlation")
+rng = np.random.default_rng(0); q = rng.random(16); q /= q.sum()
+check_close(noisy(q, 2, 0.3).sum(), 1, "probabilities still add up to 1")
+check_close(noisy(noisy(q, 2, 0.2), 0, 0.1), noisy(noisy(q, 0, 0.1), 2, 0.2), "noise on different bits commutes")
+```
+
+**Line by line.** The reshape splits the index into "bits before $k$", "bit $k$" and "bits after $k$", because bit 0 is the most significant. `einsum` applies $M$ to the middle index only. It's the method you'd use for a gate on one qubit. The starter flipped *all* bits together.
+:::
+
+## This module on one page
+
+- $\ket\psi$ is a column, $\bra\psi$ its conjugate row, $\braket\phi\psi$ a number, $\ketbra\phi\psi$ a matrix.
+- $n$ qubits need $2^n$ amplitudes. Qubit 0 is the leftmost here.
+- $(A\otimes B)(C\otimes D) = AC\otimes BD$.
+- A state is entangled if it can't be written as a product.
+- $\expval{A} = \bra\psi A\ket\psi$ is the average of many measurements.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| Adding dimensions instead of multiplying them | $2\cdot2\cdot2 = 2^3$ |
+| $\ket{01} = \ket{10}$ | the order matters |
+| Normalising twice, or not at all | check $\braket\psi\psi = 1$ |
+
 ## Challenge questions
 
 **1.** Show that $(A\otimes B)(C\otimes D) = AC\otimes BD$ by checking it on product vectors.
@@ -593,3 +691,21 @@ In every case the squares sum to 1 (Parseval).
 - **Graphical calculi** such as the ZX-calculus rewrite circuits as diagrams with complete equational rules, and are used for circuit optimisation and compiling to error-corrected hardware.
 
 **Read next.** Nielsen and Chuang, Sections 2.1.7–2.1.8. Dirac, *The Principles of Quantum Mechanics*, Chapter 1. Coecke and Kissinger, *Picturing Quantum Processes*, for the diagrammatic view.
+
+## Five books, one chapter
+
+:::merge
+all: Kets for states, tensor products for several systems, and a clear sense of what can't be factorised.
+gentle | is the most careful guide: product states, bases and common traps, with an appendix on the likeness to probability (section 3.7 here).
+wong | multiplies everything out with small numbers.
+hidary | has a chapter on the notation and nothing else.
+nc | states it all in a few dense pages.
+differ: The order of the qubits differs between books and programs. Nielsen and Chuang, and this course, put the first qubit on the left. Qiskit puts it on the right.
+:::
+
+**Further reading on this topic**
+
+:::books
+mermin | Chapter 1 | Many qubits, introduced through classical bits
+yanofsky | Chapters 2 to 4 | The same mathematics for computer scientists
+:::

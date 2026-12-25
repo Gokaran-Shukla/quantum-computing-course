@@ -4,9 +4,19 @@ part: Part III · Quantum Algorithms
 focus: ★★★ Core
 time: 9 h
 summary: The quadratic speed-up that applies almost everywhere. Unstructured search and its oracle; the Grover iteration as two reflections and a rotation in a two-dimensional plane; the optimal number of iterations, the success probability, and the danger of overshooting; why √N is optimal (the BBBV lower bound); searching with an unknown number of solutions; amplitude amplification of any algorithm; amplitude estimation and quantum counting via phase estimation, with their quadratic advantage over Monte Carlo sampling; and an honest look at when quadratic speed-ups pay off in practice. Project - Grover search for a 3-SAT instance with a reversible oracle built from gates, with clean ancillas, and the iteration curve.
+tag: Search anything quadratically faster, and know when that's worth it.
+first: 1,2,3,6,8
 ---
 
 Shor's algorithm needs very special structure. Grover's algorithm (1996) needs almost none: given any way to *recognise* a solution, it *finds* one with quadratically fewer recognitions than classical brute force. The generalisations, amplitude amplification and amplitude estimation, give the same quadratic speed-up to any probabilistic algorithm and to Monte Carlo estimation. Quadratic speed-ups are modest but broad, and understanding exactly how they work, and when they don't help, is essential.
+
+:::start
+plain: Push a swing at the right moments and it goes higher each time. Grover's algorithm pushes the amplitude of the right answer in the same way. Push too often and it swings back.
+can: derive Grover's algorithm as a rotation
+can: choose the number of iterations
+can: estimate whether the speed-up pays off
+words: Grover's algorithm, amplitude amplification, diffusion operator, oracle, quadratic speed-up, amplitude estimation, quantum counting
+:::
 
 ## 17.1 Unstructured search
 
@@ -258,6 +268,101 @@ Which statements are justified?
 > Grover reduces brute-force key search on a $k$-bit key to about $2^{k/2}$ sequential evaluations of AES in a reversible circuit, which is still astronomically many for $k = 256$, and impractical even for $k = 128$ with realistic hardware. Amplitude estimation's speed-up is quadratic.
 :::
 
+## 17.9 Grover without failure
+
+Grover's rotation goes in steps of $2\theta$ with $\sin\theta = \sqrt{M/N}$, and usually doesn't hit 90° exactly. For large $N$ the remaining error is tiny. But for $N = 8$, $M = 1$, the best try (two iterations) succeeds only in 94.5 % of the runs. If you know $M$, you can reach **100 %**.
+
+**The trick: make the start a little worse.** After $k$ iterations the angle is $(2k+1)\theta$. You'd like it to be exactly $\pi/2$, which needs
+
+$$\theta' = \frac{\pi}{2(2k+1)}\quad\text{with}\quad k = \Big\lceil\frac\pi{4\theta}-\frac12\Big\rceil .$$
+
+This angle is a bit smaller than $\theta$. So reduce the initial amplitude of the good states: add one ancilla, rotated so that it's in $\ket1$ with probability $q = \sin^2\theta'/\sin^2\theta$, and call only "good *and* ancilla = 1" good. Now the rotation ends exactly on the target.
+
+```python
+import numpy as np
+
+def iterations_and_q(M, N):
+    th = np.arcsin(np.sqrt(M / N))
+    k = int(np.ceil(np.pi / (4 * th) - 0.5 - 1e-12))
+    return k, np.sin(np.pi / (2 * (2 * k + 1))) ** 2 / np.sin(th) ** 2
+
+for M, N in ((1, 4), (1, 8), (3, 64), (1, 1024)):
+    th = np.arcsin(np.sqrt(M / N)); best = max(np.sin((2 * j + 1) * th) ** 2 for j in range(int(np.pi / (4 * th)) + 1))
+    k, q = iterations_and_q(M, N)
+    print(f"M={M}, N={N:4d}: plain Grover {best:.5f}   exact version: {k} iterations, ancilla q = {q:.4f}")
+```
+
+This procedure (called *derandomisation* in the book of Rieffel and Polak) works for amplitude amplification in general, provided the success probability is **known**. For an unknown number of solutions there's no certainty at this price.
+
+:::quiz single
+Why can't you simply add half an iteration at the end?
+- [ ] You can't stop the program at the right time
+- [x] The oracle and the diffusion are fixed reflections; a smaller last step needs reflections with other phases, or a changed starting angle
+- [ ] Half an iteration would be a measurement
+- [ ] Because $N$ isn't a square number
+> Indeed, a second solution is to use phases other than $-1$ in the last iteration. Both ways are exact.
+:::
+
+:::exercise Exact search
+Write `exact_grover(good, N)`: `good` is a list of marked items among $0,\dots,N-1$ ($N$ needn't be a power of two; simulate vectors directly). Use an ancilla as described. Return the total probability of measuring a marked item together with ancilla = 1. It must be 1.
+:::hint Hint
+Work with a vector of length $2N$: entry $2x+b$. The start is $\ket s = \tfrac1{\sqrt N}\sum_x\ket x\otimes(\sqrt{1-q}\ket0+\sqrt q\ket1)$. The diffusion is $2\ketbra ss-I$ with this new $s$.
+:::
+
+```python starter
+import numpy as np
+
+def exact_grover(good, N):
+    s = np.ones(N) / np.sqrt(N)
+    psi = s.copy()
+    for _ in range(int(np.pi / 4 * np.sqrt(N / len(good)))):
+        psi[good] *= -1
+        psi = 2 * s * (s @ psi) - psi
+    return np.sum(psi[good] ** 2)
+```
+
+```python solution
+import numpy as np
+
+def exact_grover(good, N):
+    th = np.arcsin(np.sqrt(len(good) / N))
+    k = int(np.ceil(np.pi / (4 * th) - 0.5 - 1e-12))
+    q = np.sin(np.pi / (2 * (2 * k + 1))) ** 2 / np.sin(th) ** 2
+    s = np.kron(np.ones(N) / np.sqrt(N), [np.sqrt(1 - q), np.sqrt(q)])
+    marked = 2 * np.array(good) + 1
+    psi = s.copy()
+    for _ in range(k):
+        psi[marked] *= -1
+        psi = 2 * s * (s @ psi) - psi
+    return np.sum(psi[marked] ** 2)
+```
+
+```python tests
+check_close(exact_grover([5], 8), 1, "N = 8, one item")
+check_close(exact_grover([0, 7, 11], 50), 1, "N = 50, three items")
+check_close(exact_grover([3], 4), 1, "N = 4 (plain Grover is exact here, too)")
+check_close(exact_grover([1, 2, 3], 5), 1, "more than half of the items are marked")
+```
+
+**Line by line.** $q\le1$ because $\theta'\le\theta$ by the choice of $k$ (rounded up). The oracle flips only entries with a marked item *and* ancilla 1. After $k$ steps the angle is $(2k+1)\theta' = \pi/2$, so the whole amplitude is on them. The small $10^{-12}$ protects against rounding when $\pi/4\theta-\tfrac12$ is already an integer, as for $N = 4$.
+:::
+
+## This module on one page
+
+- About $\tfrac\pi4\sqrt{N/M}$ iterations. Not more!
+- One iteration: flip the sign of the good states, then reflect about the mean.
+- $\sqrt N$ is optimal: no quantum algorithm does better without structure.
+- Amplitude amplification turns a success probability $p$ into about $1/\sqrt p$ repetitions.
+- Amplitude estimation: error $1/M$ instead of $1/\sqrt M$.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "Search in a database" | the data must first be loaded, which costs $N$ |
+| Quadratic is always useful | slow gates and error correction eat much of it |
+| More iterations are safer | the probability goes down again |
+
 ## Challenge questions
 
 **1.** Show that the diffusion operator $D = 2\ketbra ss - I$ maps each amplitude $a_x$ to $2\bar a - a_x$.
@@ -387,3 +492,22 @@ print("formula sin^2((2k+1) theta) at k = 4:", round(np.sin(9 * theta) ** 2, 4))
 - **Quantum Monte Carlo for finance and physics** with amplitude estimation is studied in detail; resource estimates for option pricing put the first advantages at many thousands of logical qubits and $10^{9}$-plus T gates.
 
 **Read next.** Grover, "A fast quantum mechanical algorithm for database search", STOC 1996. Nielsen and Chuang, Chapter 6. Brassard, Høyer, Mosca and Tapp, "Quantum amplitude amplification and estimation", *Contemp. Math.* 305 (2002). Bennett, Bernstein, Brassard and Vazirani, "Strengths and weaknesses of quantum computing", *SIAM J. Comput.* 26 (1997).
+
+## Five books, one chapter
+
+:::merge
+all: A rotation in a plane, $\sqrt N$ steps, and that's optimal.
+nc | shows it also as a simulated motion, and proves the lower bound in two ways.
+gentle | generalises to amplitude amplification, removes the last bit of chance (section 17.9 here), and asks what it's worth in practice.
+wong | draws the amplitudes as bars: the easiest picture.
+hidary | gives the program.
+survey | treats amplification and estimation as tools inside other algorithms, with honest costs.
+differ: Popular texts praise the search of a telephone book. The survey counts gates and clock speeds, and comes to the conclusion that a quadratic speed-up needs very long computations before it pays.
+:::
+
+**Further reading on this topic**
+
+:::books
+dewolf | Chapters 7 and 8 | Grover, and its lower bound by several methods
+mermin | Chapter 4 | Searching with explicit circuits
+:::

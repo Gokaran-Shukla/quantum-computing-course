@@ -4,9 +4,19 @@ part: Part V · Near-Term and Hybrid Algorithms
 focus: ★★ Important
 time: 8 h
 summary: What quantum computers can and cannot add to learning. The four settings of QML (classical or quantum data, classical or quantum processing); the data-loading bottleneck and dequantisation; encodings and feature maps; parametrised quantum models as Fourier series and the role of data re-uploading; quantum kernels, bandwidth and exponential kernel concentration; trainability; provable advantages for learning from quantum data and from quantum experiments; quantum convolutional networks and generative Born machines; and an honest scorecard. Project - a quantum-kernel support vector machine on two benchmark datasets, compared with classical kernels, with bandwidth tuning and a demonstration of kernel concentration.
+tag: What happens when learning machines and quantum machines meet: promise, proofs and myths.
+first: 1,2,3,5
 ---
 
 Machine learning and quantum computing are both built on linear algebra in high-dimensional spaces, so combining them was an obvious idea, and quantum machine learning (QML) became one of the most active fields in quantum computing. It has also been one of the most over-promised. This module gives you the tools and the theory, and the evidence on where an advantage is plausible, so you can judge claims for yourself.
+
+:::start
+plain: Machine learning finds patterns in examples. Could a quantum computer find patterns that others can't? For ordinary data such as pictures, there's no good evidence so far. For data that come from quantum experiments, there are proofs.
+can: encode data in a circuit
+can: build a quantum kernel
+can: ask the right questions about claimed advantages
+words: machine learning, feature map, quantum kernel, quantum neural network, overfitting, dequantisation, amplitude encoding, generalisation
+:::
 
 ## 28.1 Four settings
 
@@ -154,6 +164,98 @@ Which claims are well supported?
 > As of 2026, no quantum model has beaten strong classical baselines on standard classical datasets at a meaningful scale, and several early claims were matched by classical methods. The strongest theoretical and experimental results involve quantum data.
 :::
 
+## 28.6 The price of loading data
+
+Many algorithms begin with the words "given the state $\sum_ix_i\ket i$". Who prepares it?
+
+A vector of $N = 2^n$ numbers fits into the amplitudes of only $n$ qubits. But to *put* it there takes, for general data, about $N$ gates. A counting argument shows that it can't be better: the state has $N$ free parameters, and each gate brings in only a constant number of them.
+
+**How it's done: a tree of rotations.** The first qubit decides between the left and the right half of the vector: its angle is given by the ratio of the norms of the two halves. Then each half is split again, with a rotation controlled by the first qubit, and so on. That's $N-1$ angles in all:
+
+$$\theta_{\text{node}} = 2\arctan\frac{\|\text{right half}\|}{\|\text{left half}\|}.$$
+
+```python
+import numpy as np
+from qc import Circuit, show
+
+x = np.array([1, 2, 3, 4.0]); x /= np.linalg.norm(x)
+norm = np.linalg.norm
+a = 2 * np.arctan2(norm(x[2:]), norm(x[:2]))                 # first qubit
+b0, b1 = 2 * np.arctan2(x[1], x[0]), 2 * np.arctan2(x[3], x[2])
+c = Circuit(2).ry(a, 0).x(0).cry(b0, 0, 1).x(0).cry(b1, 0, 1)
+print(show(c.state()))
+print("wanted:", np.round(x, 3))
+```
+
+**What follows?** If your data has $N$ entries and loading takes $N$ steps, an algorithm that then runs in $\log N$ steps has won nothing: a classical computer reads the data in the same time. Ways out: data that a short formula produces, special hardware memory (QRAM), whose own cost must be counted, or data that's **already quantum**.
+
+When fast loading is possible, look out for **dequantisation**: classical algorithms with a similar kind of sampling access are often almost as fast (Ewin Tang, 2018).
+
+:::quiz single
+An algorithm needs $\log N$ steps once the data are loaded. Loading takes $N$ steps for each run, and 1000 runs are necessary. What does a run on $N$ data cost altogether?
+- [ ] $\log N$
+- [ ] $N$
+- [x] About $1000\,N$
+- [ ] $N + 1000\log N$
+> A state can't be copied and is used up by the measurement, so you load it again for each run.
+:::
+
+:::exercise The angles of the tree
+Write `tree_angles(x)` for a real, non-negative vector of length $2^n$: a list of $n$ arrays. Array $k$ has $2^k$ angles, one for each block at level $k$, from left to right. (For a block whose norm is zero use the angle 0.) The tests rebuild the vector from your angles.
+
+```python starter
+import numpy as np
+
+def tree_angles(x):
+    n = int(np.log2(len(x)))
+    return [np.full(2 ** k, np.pi / 2) for k in range(n)]
+```
+
+```python solution
+import numpy as np
+
+def tree_angles(x):
+    x = np.asarray(x, dtype=float)
+    n = int(np.log2(len(x)))
+    levels = []
+    for k in range(n):
+        halves = np.linalg.norm(x.reshape(2 ** k, 2, -1), axis=2)
+        levels.append(2 * np.arctan2(halves[:, 1], halves[:, 0]))
+    return levels
+```
+
+```python tests
+import numpy as np
+def rebuild(levels):
+    v = np.ones(1)
+    for th in levels:
+        v = np.stack([v * np.cos(th / 2), v * np.sin(th / 2)], axis=1).reshape(-1)
+    return v
+for x in ([3, 4], [1, 2, 3, 4], [0, 0, 1, 1], np.random.default_rng(1).random(32)):
+    x = np.array(x, dtype=float)
+    check_close(rebuild(tree_angles(x)), x / np.linalg.norm(x), f"a vector of length {len(x)}")
+check(sum(len(t) for t in tree_angles(np.ones(64))) == 63, "N - 1 angles")
+```
+
+**Line by line.** The reshape makes $2^k$ blocks with two halves each, and the norm over the last axis gives both lengths. `arctan2` handles a zero in the denominator, and gives 0 for an empty block. Each level then distributes the amplitude of its parent by $\cos$ and $\sin$.
+:::
+
+## This module on one page
+
+- First ask: is the data classical or quantum?
+- Encoding decides what a model can express.
+- A quantum kernel is an overlap of data states. It can concentrate and become useless.
+- Quantum neural networks have the training problems of Module 26.
+- Proven advantages concern quantum data or constructed problems.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "Exponentially large space, so better" | large spaces also overfit, or concentrate |
+| Testing on tiny data sets without a baseline | tune the classical model with equal effort |
+| Ignoring the cost of loading | count it |
+
 ## Challenge questions
 
 **1.** Show that the quantum kernel $k(x,x') = |\braket{\phi(x)}{\phi(x')}|^2$ is positive semidefinite, so it is a valid kernel for support vector machines.
@@ -256,3 +358,19 @@ for n in (2, 4, 8, 16, 32):
 - **Neural networks for quantum physics**: neural quantum states and transformers for many-body ground states and for decoding, the most successful "QML" so far is often classical ML applied to quantum problems.
 
 **Read next.** Schuld and Petruccione, *Machine Learning with Quantum Computers* (Springer, 2021). Cerezo, Verdon, Huang, Cincio and Coles, "Challenges and opportunities in quantum machine learning", *Nature Computational Science* 2, 567 (2022). Huang et al., "Quantum advantage in learning from experiments", *Science* 376, 1182 (2022). Thanasilp et al., "Exponential concentration in quantum kernel methods", *Nature Communications* 15, 5200 (2024).
+
+## Five books, one chapter
+
+:::merge
+all: Interesting, young, and full of open questions.
+hidary | gives a friendly overview with small examples.
+survey | is the critical voice: loading classical data, quantum linear algebra for learning, and what's left after dequantisation (section 28.6 here).
+differ: The other three books don't treat the subject. Between Hidary and the survey lie only a few years, but also the insight that many early promises rested on unrealistic access to data.
+:::
+
+**Further reading on this topic**
+
+:::books
+schuld | the whole book | Machine Learning with Quantum Computers, the standard textbook
+cerezo | the sections on trainability | Why training is hard
+:::

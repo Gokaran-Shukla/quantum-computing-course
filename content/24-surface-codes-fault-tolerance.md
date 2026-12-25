@@ -4,9 +4,19 @@ part: Part IV · Noise, Errors and Fault Tolerance
 focus: ★★★ Core
 time: 12 h
 summary: From codes that correct errors to computers that compute reliably with faulty parts. Fault-tolerant syndrome extraction, repeated measurement rounds and space-time decoding; the threshold theorem and concatenation; the surface code (layout, boundaries, logical operators, threshold, scaling Λ); decoders (matching, union-find, neural networks) and real-time decoding; logical gates (transversal gates and the Eastin–Knill theorem, lattice surgery); non-Clifford gates by magic state distillation and cultivation; experimental milestones to 2026; and resource estimates for useful algorithms. Project - the surface code's threshold: Monte Carlo simulation with a minimum-weight perfect matching decoder for distances 3 to 9.
+tag: From faulty parts to a reliable machine: how the numbers work out.
+first: 1,2,3
 ---
 
 Module 23 assumed perfect syndrome measurements. In a real device, the circuits that measure stabilizers are built from the same faulty gates as everything else: a CNOT can fail and spread one error to two qubits, an ancilla can be misread, and a qubit can decay while waiting. **Fault tolerance** is the art of designing every step so that a small number of faults never becomes an uncorrectable error. Its central result, the **threshold theorem**, says that arbitrarily long quantum computations are possible if physical error rates are below a constant threshold. The **surface code** is the leading way to get there, and in 2024–2026 experiments crossed into the regime where it works as theory predicts.
+
+:::start
+plain: Build a wall of ordinary bricks, some of them cracked. If only a few are cracked, a thicker wall is safer. If too many are, a thicker wall just has more cracks. The surface code is such a wall, and the "too many" is its threshold.
+can: explain the threshold
+can: estimate how many physical qubits a logical one needs
+can: say why T gates are expensive
+words: surface code, error threshold, fault tolerance, decoder, magic state, lattice surgery, logical error rate, physical qubit
+:::
 
 ## 24.1 Faulty measurements and space-time decoding
 
@@ -196,6 +206,84 @@ check(surface_code_size(0.02, 1e-6) is None, "no code helps above threshold")
 **Line by line.** Each step $d\to d+2$ multiplies $\epsilon_d$ by $p/p_{\mathrm{th}}$. At $p = 10^{-3}$ ($\Lambda = 10$), $\epsilon_d = 0.1\cdot10^{-(d+1)/2}$, so $d = 9$ gives $10^{-6}$ and $d = 21$ gives $10^{-12}$. At $p = 5\times10^{-3}$ ($\Lambda = 2$), the same target needs $d = 73$ and about 10 700 qubits per logical qubit. This is why every factor of improvement in physical error rates matters so much: the overhead scales as $\log^2(1/\epsilon)/\log^2\Lambda$.
 :::
 
+## 24.7 How long does it take? Clock, reaction time, and time against space
+
+Resource estimates give two numbers: qubits **and** hours. The time follows from three clocks:
+
+1. **The code cycle**: one round of syndrome measurements. About 1 µs for superconducting qubits, about 1 ms for atoms and ions.
+2. **The logical step**: $d$ code cycles, because measurements are faulty as well and must be repeated. With $d = 25$ and 1 µs, that's 25 µs.
+3. **The reaction time**: a $T$ gate by magic state needs a measurement, the *decoded* result, and a correction that depends on it. Decoder and electronics need about 10 µs for this. $T$ gates that depend on each other can't be faster than one per reaction time.
+
+So the fastest possible running time of an algorithm is
+
+$$t_{\min}\approx(\text{T depth})\times t_{\text{reaction}},$$
+
+and you reach it only with enough magic-state factories. With fewer factories, the running time is instead
+
+$$t\approx\frac{\text{number of } T\text{ gates}}{\text{production rate of the factories}} .$$
+
+**You can trade space for time**, up to that limit: twice the factories, half the time. This is why published estimates for the same algorithm can look so different.
+
+:::quiz single
+An algorithm has $10^{10}$ $T$ gates and a $T$ depth of $10^9$. The reaction time is 10 µs. What's the shortest possible running time?
+- [ ] 10 seconds
+- [x] About 3 hours
+- [ ] About 28 hours
+- [ ] There's no lower limit
+> $10^9\times10\,\mu\text s = 10^4$ s. The total number of $T$ gates determines how many factories you need for it.
+:::
+
+:::exercise Space against time
+Write `plan(t_count, t_depth, factories, d, cycle=1e-6, reaction=1e-5, rounds=6)`. One factory delivers one magic state every `rounds * d` cycles. Return the running time in seconds: the larger of "production time" and "reaction-limited time". Then `factories_needed(...)` with the same arguments (without `factories`): the smallest number for which the reaction time is the bottleneck.
+
+```python starter
+import math
+
+def plan(t_count, t_depth, factories, d, cycle=1e-6, reaction=1e-5, rounds=6):
+    return t_count * d * cycle
+
+def factories_needed(t_count, t_depth, d, cycle=1e-6, reaction=1e-5, rounds=6):
+    return 1
+```
+
+```python solution
+import math
+
+def plan(t_count, t_depth, factories, d, cycle=1e-6, reaction=1e-5, rounds=6):
+    production = t_count * rounds * d * cycle / factories
+    return max(production, t_depth * reaction)
+
+def factories_needed(t_count, t_depth, d, cycle=1e-6, reaction=1e-5, rounds=6):
+    return math.ceil(t_count * rounds * d * cycle / (t_depth * reaction) - 1e-9)
+```
+
+```python tests
+check_close(plan(1e10, 1e9, 1, 25), 1.5e6, "one factory: 17 days", tol=1)
+check_close(plan(1e10, 1e9, 1000, 25), 1e4, "very many factories: limited by the reaction time", tol=1e-3)
+check(factories_needed(1e10, 1e9, 25) == 150, "150 factories reach the limit")
+n = factories_needed(3e9, 1e8, 21)
+check(plan(3e9, 1e8, n, 21) <= 1e8 * 1e-5 * (1 + 1e-9) < plan(3e9, 1e8, n - 1, 21), "one factory fewer is too few")
+```
+
+**Line by line.** `rounds * d * cycle` is the time per magic state. $k$ factories work in parallel. The maximum of the two times decides. With a slow platform (cycle 1 ms) everything takes a thousand times longer: try it. This trade-off is why the comparison of platforms in Module 32 isn't settled by the number of qubits alone.
+:::
+
+## This module on one page
+
+- Below the threshold, more qubits mean fewer errors, exponentially.
+- Surface code: threshold about 1 %, only neighbours interact, about $2d^2$ qubits per logical one.
+- $p_L\approx0.1\,(p/p_{th})^{(d+1)/2}$.
+- Clifford gates are cheap, $T$ gates need magic states.
+- The decoder must be as fast as the machine.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "At the threshold it works" | you want to be ten times below it |
+| Counting only memory | gates and magic states need space as well |
+| "No gate set is transversal, so it's impossible" | magic states are the way round Eastin–Knill |
+
 ## Challenge questions
 
 **1.** Explain why repeated syndrome measurement turns surface-code decoding into a 3D matching problem, and how many rounds are needed.
@@ -335,3 +423,21 @@ for d in (3, 5, 7, 9):
 - **Algorithmic fault tolerance and yoked codes**: reducing the number of syndrome rounds per logical operation, and protecting idle qubits more cheaply, lower the time and space costs of fault-tolerant algorithms.
 
 **Read next.** Fowler, Mariantoni, Martinis and Cleland, "Surface codes: towards practical large-scale quantum computation", *PRA* 86, 032324 (2012). Dennis, Kitaev, Landahl and Preskill, "Topological quantum memory", *J. Math. Phys.* 43, 4452 (2002). Litinski, "A game of surface codes", *Quantum* 3, 128 (2019). Google Quantum AI, "Quantum error correction below the surface code threshold", *Nature* 638, 920 (2025).
+
+## Five books, one chapter
+
+:::merge
+all: If physical errors are rare enough, computations of any length become possible at moderate extra cost.
+nc | proves the threshold theorem with concatenated codes.
+gentle | explains step by step how every operation must be built so that errors don't spread, using Steane's code.
+survey | contains the present state: surface code, lattice surgery, logical gates and their costs.
+hidary | reports on the first experiments.
+differ: The two older books don't contain the surface code, or only as an outlook, although it now dominates. Learn the *principle* of fault tolerance from them, and today's method from the survey.
+:::
+
+**Further reading on this topic**
+
+:::books
+fowler | the whole paper | Surface codes: towards practical large-scale quantum computation, free
+preskill | Chapter 7 | Error correction and fault tolerance
+:::

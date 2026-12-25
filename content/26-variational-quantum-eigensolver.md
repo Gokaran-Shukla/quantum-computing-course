@@ -4,9 +4,19 @@ part: Part V · Near-Term and Hybrid Algorithms
 focus: ★★★ Core
 time: 9 h
 summary: The flagship hybrid quantum–classical algorithm. The variational principle; parametrised circuits (hardware-efficient, unitary coupled cluster, Hamiltonian-variational, ADAPT); estimating energies from Pauli measurements and grouping; gradients by the parameter-shift rule; optimisers under shot noise (SPSA, natural gradient); barren plateaus and other trainability limits; excited states; and an honest assessment of what VQE can and cannot deliver. Project - VQE for the transverse-field Ising ring: a hardware-efficient ansatz that stalls, a Hamiltonian-variational ansatz that reaches the exact ground state at depth n/2, and a measurement of barren plateaus for local and global cost functions.
+tag: Let an ordinary computer turn the knobs of a small quantum circuit until the energy is as low as it gets.
+first: 1,2,3,4
 ---
 
 The **variational quantum eigensolver** (Peruzzo et al., *Nature Communications* 5, 4213, 2014) was designed for machines with few, noisy qubits: a short parametrised circuit prepares a trial state, the quantum computer measures its energy, and a classical optimiser adjusts the parameters. It became the most widely run quantum algorithm of the NISQ era. Its ideas (parametrised circuits, measurement budgets, gradients on quantum hardware, trainability) reappear in QAOA (Module 27), quantum machine learning (Module 28) and early fault-tolerant algorithms.
+
+:::start
+plain: You're looking for the lowest point of a landscape in thick fog. You can only measure the height where you stand, and only roughly. So you feel your way downhill. The quantum computer measures the height, an ordinary computer decides on the next step.
+can: state the variational principle
+can: measure an energy term by term
+can: explain barren plateaus
+words: variational principle, ansatz, expectation value, parameter-shift rule, barren plateau, ground state, optimiser
+:::
 
 ## 26.1 The variational principle
 
@@ -173,6 +183,85 @@ Which of these make barren plateaus more likely?
 
 **An honest assessment.** VQE has not delivered a chemistry result beyond classical methods. Its obstacles are the measurement cost, noise (which biases energies by far more than chemical accuracy), trainability, and the strength of classical methods (coupled cluster, DMRG, quantum Monte Carlo) on the small systems current hardware can handle. Its lasting contributions are its tools: ansatz design, measurement reduction, gradient estimation, and hybrid workflows that feed into early fault-tolerant algorithms such as quantum phase estimation with good initial states.
 
+## 26.7 Spending shots wisely
+
+The energy is a sum $E = \sum_jc_j\expval{P_j}$, and each term is estimated from its own shots. How should you distribute a budget of $M$ shots?
+
+If term $j$ gets $m_j$ shots, the squared error of the energy is $\sum_jc_j^2\sigma_j^2/m_j$, where $\sigma_j^2 = 1-\expval{P_j}^2$ is the variance of one shot. Minimising this at fixed $\sum_jm_j = M$ gives a simple rule:
+
+$$m_j\ \propto\ |c_j|\,\sigma_j,\qquad\text{and then}\qquad \epsilon^2 = \frac{\big(\sum_j|c_j|\sigma_j\big)^2}M .$$
+
+So give more shots to large coefficients, and none to terms that are certain anyway. Equal shares would give $\epsilon^2 = K\sum_jc_j^2\sigma_j^2/M$ for $K$ terms, which is never smaller (Cauchy–Schwarz).
+
+**The numbers are sobering.** For a molecule with $\sum_j|c_j|\sigma_j = 50$ (atomic units) and the wanted "chemical accuracy" $\epsilon = 0.0016$, you need $M = (50/0.0016)^2\approx10^9$ shots, for *one* energy, and the optimiser asks for thousands. Therefore people group commuting terms, use classical shadows or low-rank factorisations, and develop better estimates than plain averaging.
+
+:::quiz single
+Two terms: $c_1 = 3$ with $\sigma_1 = 1$, and $c_2 = 1$ with $\sigma_2 = 1$. How do you split 400 shots?
+- [ ] 200 and 200
+- [x] 300 and 100
+- [ ] 360 and 40
+- [ ] 400 and 0
+> Proportional to $|c_j|\sigma_j$, so 3 : 1. (Not to $c_j^2$, which would give 9 : 1.)
+:::
+
+:::exercise Allocate the budget
+Write `allocate(c, exps, M)`: coefficients, expectation values and budget. Return a float array of shots with sum $M$. Then `error(c, exps, m)`: the standard error of the energy (terms with $\sigma_j = 0$ contribute nothing, even with zero shots).
+
+```python starter
+import numpy as np
+
+def allocate(c, exps, M):
+    return np.full(len(c), M / len(c))
+
+def error(c, exps, m):
+    return float(np.sqrt(np.sum(np.abs(c)) / np.sum(m)))
+```
+
+```python solution
+import numpy as np
+
+def allocate(c, exps, M):
+    w = np.abs(c) * np.sqrt(1 - np.asarray(exps, dtype=float) ** 2)
+    return M * w / w.sum()
+
+def error(c, exps, m):
+    var = np.asarray(c, dtype=float) ** 2 * (1 - np.asarray(exps, dtype=float) ** 2)
+    m = np.asarray(m, dtype=float)
+    use = var > 0
+    return float(np.sqrt(np.sum(var[use] / m[use])))
+```
+
+```python tests
+import numpy as np
+check_close(allocate([3, 1], [0, 0], 400), [300, 100], "proportional to |c|")
+check_close(allocate([1, 5], [0.0, 1.0], 100), [100, 0], "a certain term needs no shots")
+rng = np.random.default_rng(0)
+c, e = rng.normal(size=12), rng.uniform(-0.95, 0.95, 12)
+best = allocate(c, e, 1e4)
+check_close(error(c, e, best), np.sum(np.abs(c) * np.sqrt(1 - e ** 2)) / 100, "the optimal error formula")
+check(all(error(c, e, 1e4 * w / w.sum()) >= error(c, e, best) for w in rng.random((200, 12))), "no random split is better")
+check(error(c, e, np.full(12, 1e4 / 12)) > error(c, e, best), "equal shares are worse")
+```
+
+**Line by line.** The weights are $|c_j|\sigma_j$. You don't know $\sigma_j$ beforehand, so in practice you begin with a few shots for each term and refine. The mask `use` avoids $0/0$ for certain terms.
+:::
+
+## This module on one page
+
+- $\expval H\ge E_0$ for every trial state.
+- The quantum computer measures, the classical one optimises.
+- Gradients: two shifted measurements per parameter.
+- A good ansatz knows the symmetry of the problem.
+- Random deep circuits have vanishing gradients.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| A lower energy than the exact one | noise or a statistical error: check |
+| "More layers are always better" | harder to train, more noise |
+| Comparing with Hartree–Fock only | compare with the best classical method |
+
 ## Challenge questions
 
 **1.** Prove the variational principle.
@@ -308,3 +397,19 @@ for m in (2, 4, 6, 8, 10):
 - **Beyond VQE for chemistry**: sample-based quantum diagonalisation, quantum-selected configuration interaction and early fault-tolerant phase estimation are now the main routes to quantum chemistry on hardware.
 
 **Read next.** Peruzzo et al., "A variational eigenvalue solver on a photonic quantum processor", *Nature Communications* 5, 4213 (2014). Cerezo et al., "Variational quantum algorithms", *Nature Reviews Physics* 3, 625 (2021). Tilly et al., "The variational quantum eigensolver: a review of methods and best practices", *Physics Reports* 986, 1 (2022). Larocca et al., "Barren plateaus in variational quantum computing", *Nature Reviews Physics* (2025).
+
+## Five books, one chapter
+
+:::merge
+all: Short circuits with adjustable angles, a measurable cost function, and a classical optimiser.
+hidary | shows VQE and chemistry with code.
+survey | is sceptical: it lists what's proven and what isn't, and treats variational methods as heuristics.
+differ: The other three books came before or leave it out. VQE dates from 2014. Enthusiasm in books and articles from around 2018 has cooled since: training is hard, and the number of shots is large (section 26.7 here).
+:::
+
+**Further reading on this topic**
+
+:::books
+cerezo | the whole review | Variational quantum algorithms (2021), free on arXiv
+linlin | Chapter 1 | How to compare algorithms fairly
+:::

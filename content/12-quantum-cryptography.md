@@ -4,9 +4,19 @@ part: Part II · Quantum Information
 focus: ★★☆ Important
 time: 7 h
 summary: Secure communication from the laws of physics. Why measuring an unknown qubit disturbs it; the BB84 protocol step by step (preparation, sifting, parameter estimation, error correction, privacy amplification); the intercept–resend attack and its 25 % error signature; the binary entropy and the Shor–Preskill key rate 1 − 2h(Q) with its 11 % threshold; entanglement-based QKD (E91, BBM92) and its link to Bell tests; real-world attacks on devices (photon-number splitting, detector blinding) and their fixes (decoy states, measurement-device-independent and device-independent QKD); quantum random number generators; and how QKD compares with post-quantum cryptography. Project - a complete BB84 pipeline: channel, sifting, error estimation, a Cascade-style error correction, and Toeplitz-hash privacy amplification.
+tag: Keys whose secrecy rests on physics instead of on hard sums.
+first: 1,2,3
 ---
 
 Classical cryptography rests on mathematical problems believed to be hard. Shor's algorithm (Module 16) breaks the most widely used ones. **Quantum key distribution** (QKD) offers a different foundation: two parties can grow a shared secret key, and any eavesdropper who learns something about it necessarily disturbs the qubits, which the parties can detect. Security follows from quantum mechanics itself, specifically from the impossibility of measuring or copying unknown states without disturbing them.
+
+:::start
+plain: Send a secret in soap bubbles: whoever touches one leaves a trace. Quantum key distribution can't stop a spy from listening. But it shows that somebody has listened, before you've used the key.
+can: run BB84 by hand
+can: say how much of the key is safe at a given error rate
+can: compare it with post-quantum cryptography
+words: BB84, quantum key distribution, eavesdropper, error rate, privacy amplification, one-time pad, post-quantum cryptography
+:::
 
 ## 12.1 Why eavesdropping leaves traces
 
@@ -210,6 +220,81 @@ Which statements are accurate?
 > Recorded traffic encrypted today with RSA could be decrypted once a fault-tolerant quantum computer exists, so long-lived secrets need quantum-safe protection now.
 :::
 
+## 12.8 What quantum mechanics can't secure, and money it could
+
+Key distribution works because Alice and Bob **trust each other** and fear a third person. What if they don't trust each other?
+
+**Tossing a coin by phone.** Alice and Bob want a fair coin toss, but each suspects the other of cheating. **Bit commitment** would solve it: Alice puts a bit into a locked box, gives it to Bob, and later hands over the key. A natural quantum idea is to encode the bit in a state: for 0 a random state from $\{\ket0,\ket1\}$, for 1 from $\{\ket+,\ket-\}$. For Bob both look the same, $\rho = I/2$, so the box is closed.
+
+But Alice can cheat perfectly. She prepares a Bell pair and sends one half. When the box should be opened, she measures *her* half in the $Z$ or the $X$ basis, depending on which bit she'd **now** like to have committed to, and announces the matching state. Mayers, and Lo and Chau, showed in 1997 that this defeats *every* such protocol: if the two states look the same to Bob, Alice can turn one into the other from her side. That's a theorem, not a weakness of one design.
+
+**Money that can't be forged.** Stephen Wiesner's idea from about 1970, older than all of quantum computing: a banknote carries a serial number and $n$ qubits, each at random in $\ket0,\ket1,\ket+$ or $\ket-$. The bank knows which. A forger doesn't know the bases and can't copy the qubits. The best counterfeiter passes the test for *both* notes with probability $\tfrac34$ per qubit, so $(\tfrac34)^n$ in all. With 100 qubits that's about $3\cdot10^{-13}$. The only obstacle is a wallet that keeps qubits alive.
+
+:::quiz single
+Why doesn't the attack on bit commitment break BB84?
+- [ ] BB84 uses more qubits
+- [x] In BB84 Alice has no reason to cheat Bob: they're on the same side
+- [ ] BB84 uses only two states
+- [ ] It does break it
+> Security always means security *against somebody*. Name the attacker first.
+:::
+
+:::exercise A simple forger
+A simple forger measures each qubit of the note in a random basis ($Z$ or $X$) and prepares two new qubits in the state found. Write `pass_probability()`: the exact probability that **both** copies of one qubit pass the bank's test, averaged over the four states and the forger's two bases. Then `note_passes(n)`: the probability for a note with $n$ qubits.
+
+```python starter
+def pass_probability():
+    return 0.25
+
+def note_passes(n):
+    return pass_probability()
+```
+
+```python solution
+import numpy as np
+from qc import ket
+
+def pass_probability():
+    states = [ket(s) for s in "01+-"]
+    bases = [(ket("0"), ket("1")), (ket("+"), ket("-"))]
+    total = 0
+    for psi in states:
+        for basis in bases:
+            for found in basis:
+                p_found = abs(np.vdot(found, psi)) ** 2
+                p_pass = abs(np.vdot(psi, found)) ** 2
+                total += p_found * p_pass ** 2
+    return total / (len(states) * len(bases))
+
+def note_passes(n):
+    return pass_probability() ** n
+```
+
+```python tests
+check_close(pass_probability(), 5 / 8, "measure and prepare: 5/8 per qubit")
+check(pass_probability() < 3 / 4, "worse than the best possible forger (3/4)")
+check_close(note_passes(20), (5 / 8) ** 20, "independent qubits multiply")
+```
+
+**Line by line.** With the right basis (probability ½) the forger learns the state and both copies are perfect. With the wrong one, the state found overlaps by ½ with the true one, and each copy passes with probability ½, so both with ¼. Together: $\tfrac12\cdot1+\tfrac12\cdot\tfrac14 = \tfrac58$. An optimal cloning machine reaches ¾, and it's proven that nothing does better.
+:::
+
+## This module on one page
+
+- BB84: random bases, compare them publicly, keep the matching ones.
+- Listening in causes errors. An intercept–resend attack causes 25 %.
+- Up to about 11 % errors a secret key can still be distilled.
+- An authenticated classical channel is always needed.
+- Post-quantum cryptography is software for ordinary computers. The two solve different problems.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "QKD encrypts the message" | it creates a key; a one-time pad or a cipher encrypts |
+| "Unbreakable" | the theory is; devices have side channels |
+| "It replaces signatures" | it needs authentication itself |
+
 ## Challenge questions
 
 **1.** Show that if Eve measures in the Breidbart basis on every qubit and resends what she finds, she causes a QBER of 25 % (no better than random-basis intercept–resend), although she guesses each bit with probability 85 %.
@@ -354,3 +439,21 @@ Eavesdropping is always detected; it can deny the key but never read it.
 - **Quantum networks beyond QKD**: blind quantum computing (a client delegates a computation without revealing it), position verification and distributed quantum sensing all use the same tools.
 
 **Read next.** Scarani et al., "The security of practical quantum key distribution", *Rev. Mod. Phys.* 81 (2009). Shor and Preskill, "Simple proof of security of the BB84 quantum key distribution protocol", *Phys. Rev. Lett.* 85 (2000). Pirandola et al., "Advances in quantum cryptography", *Adv. Opt. Photon.* 12 (2020). NIST FIPS 203, 204 and 205 (2024).
+
+## Five books, one chapter
+
+:::merge
+all: Information gained means disturbance caused, and that can be turned into a secret key.
+gentle | introduces BB84 in its very first technical chapter, because one qubit is enough for it.
+nc | ends with it, and proves the security step by step.
+wong | explains the practical procedure at the end of his chapter on protocols.
+survey | looks from the other side: what quantum computers do to today's cryptography.
+differ: Older texts treat the attacker as a physicist with a beam splitter. Newer ones ask about composability and device flaws. Section 12.5 here covers the attacks that really happened.
+:::
+
+**Further reading on this topic**
+
+:::books
+wilde | Chapter 23 | Private communication as information theory
+bernhardt | Chapter 3 | BB84 on two pages
+:::

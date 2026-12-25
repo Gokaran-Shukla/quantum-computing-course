@@ -4,9 +4,19 @@ part: Part III · Quantum Algorithms
 focus: ★★★ Core
 time: 10 h
 summary: The algorithm that made quantum computing famous. Reducing factoring to finding the order of a number modulo N, and why a random base works with probability at least 1/2; order finding as phase estimation of modular multiplication, its eigenvectors, and why the input |1⟩ is enough; recovering r from a measured fraction with continued fractions; the modular exponentiation circuit and its cost; the discrete-logarithm algorithm and the end of RSA and elliptic-curve cryptography; how many qubits and how much time breaking RSA-2048 is estimated to need today; and how to read claims of "record factorisations" critically. Project - Shor's algorithm simulated end to end (state vector, continued fractions, classical post-processing) for N up to 55.
+tag: The algorithm that made the world take quantum computers seriously.
+first: 1,2,3,6
 ---
 
 In 1994 Peter Shor showed that a quantum computer can factor an $n$-bit integer in time polynomial in $n$, while the best known classical algorithm, the number field sieve, takes $\exp\big(O(n^{1/3}\log^{2/3}n)\big)$. The security of RSA, and (through the discrete-logarithm version) of Diffie–Hellman and elliptic-curve cryptography, rests on these problems being hard. This module assembles the pieces you already have, phase estimation and the QFT, into the complete algorithm, and then looks soberly at what it would take to run it.
+
+:::start
+plain: Factoring a number is hard, but finding the rhythm in its powers would be enough. Listening for rhythms is precisely what the quantum Fourier transform does well.
+can: reduce factoring to finding a period
+can: follow the algorithm for N = 15 and 21
+can: judge how far away RSA-2048 is
+words: factoring, order finding, modular exponentiation, continued fraction, RSA, period, greatest common divisor
+:::
 
 ## 16.1 From factoring to order finding
 
@@ -274,6 +284,96 @@ A paper claims to factor a 48-bit number on a 10-qubit device using Shor's algor
 > With $n = 48$, Shor's algorithm needs at least about $2n$ logical qubits. Ten physical qubits means the circuit must have been simplified, typically using the answer. The approximate QFT and the shot count are minor details.
 :::
 
+## 16.7 Before the quantum computer starts: the easy cases, and the luck of the draw
+
+Shor's algorithm is mostly classical. A complete program first does what's easy:
+
+1. **Is $N$ even?** Then 2 is a factor.
+2. **Is $N$ a prime?** Check it with the Miller–Rabin test, which is fast. (Primes have no factors to look for.)
+3. **Is $N = a^b$?** Try each $b$ from 2 to $\log_2N$, and take the integer root.
+4. **Choose $a$ at random.** If $\gcd(a, N) > 1$ you've already found a factor.
+5. Only now: find the order $r$ of $a$ with the quantum computer.
+6. If $r$ is odd, or $a^{r/2}\equiv-1$, choose another $a$.
+
+**How often does step 6 send you back?** If $N$ has $k$ different odd prime factors, a random $a$ fails with probability at most $2^{1-k}$. For a product of two primes, then, at least half of all choices work, and two attempts are enough on average.
+
+Why must prime powers be removed? For $N = p^b$ the only square roots of 1 are $\pm1$, so *every* $a$ would fail in step 6, for ever.
+
+:::quiz single
+$N = 27$. What does the algorithm do?
+- [ ] It runs the quantum part, which finds the factor 3
+- [x] It finds $27 = 3^3$ in the classical part and never starts the quantum computer
+- [ ] It fails, because 27 is odd
+- [ ] It says that 27 is a prime
+> For a prime power, the quantum part could run for ever without success.
+:::
+
+:::exercise How good is a random choice?
+Write `good_fraction(N)`: among all $a$ with $1<a<N$ and $\gcd(a,N)=1$, the fraction for which the order $r$ is even **and** $a^{r/2}\not\equiv-1\pmod N$. Then write `classical_checks(N)`, which returns a factor for even numbers and perfect powers, and `None` otherwise.
+
+```python starter
+from math import gcd
+
+def good_fraction(N):
+    return 0.5
+
+def classical_checks(N):
+    return 2 if N % 2 == 0 else None
+```
+
+```python solution
+from math import gcd
+
+def good_fraction(N):
+    good = total = 0
+    for a in range(2, N):
+        if gcd(a, N) != 1:
+            continue
+        total += 1
+        x, r = a, 1
+        while x != 1:
+            x, r = x * a % N, r + 1
+        good += r % 2 == 0 and pow(a, r // 2, N) != N - 1
+    return good / total
+
+def classical_checks(N):
+    if N % 2 == 0:
+        return 2
+    for b in range(2, N.bit_length() + 1):
+        root = round(N ** (1 / b))
+        for c in (root - 1, root, root + 1):
+            if c > 1 and c ** b == N:
+                return c
+    return None
+```
+
+```python tests
+check_close(good_fraction(15), 6 / 7, "N = 15: six of the seven choices work")
+check(good_fraction(9) == 0 and good_fraction(25) == 0, "prime powers: no choice ever works")
+check(all(good_fraction(N) >= 0.5 for N in (21, 33, 35, 77, 91)), "products of two primes: at least half")
+check(classical_checks(22) == 2 and classical_checks(3 ** 7) in (3, 27) and classical_checks(49) == 7, "the easy cases")
+check(classical_checks(15) is None and classical_checks(10403) is None, "15 and 101 x 103 need the quantum part")
+```
+
+**Line by line.** Finding the order by repeated multiplication is what a quantum computer would do exponentially faster. `pow(a, r//2, N)` is modular exponentiation. The root is rounded and its neighbours are tried, because floating-point roots can be off by one. For very large $N$ use an integer root by bisection.
+:::
+
+## This module on one page
+
+- $a^r\equiv1$ with $r$ even gives factors $\gcd(a^{r/2}\pm1, N)$.
+- Phase estimation of "multiply by $a$" delivers $s/r$.
+- Continued fractions turn a measured decimal into the fraction $s/r$.
+- Modular exponentiation costs nearly everything.
+- RSA and elliptic curves fall, hash functions and AES-256 don't.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "It tries all factors at the same time" | it finds a period |
+| Demonstrations with 15 show that RSA is in danger | they use knowledge of the answer; look at resource estimates |
+| Forgetting that $s$ and $r$ may share a factor | then you get a divisor of $r$: repeat |
+
 ## Challenge questions
 
 **1.** Why must $N$ be odd and not a prime power, and how do you handle those cases classically?
@@ -402,3 +502,22 @@ print(f"simulation memory for N = 21: 2^(t+n) = {2 ** (t + n):,} amplitudes ({16
 - **Post-quantum cryptanalysis.** Whether quantum algorithms give more than Grover-type speed-ups against lattice, code-based and hash-based schemes is studied intensively; a 2024 claimed quantum algorithm for lattice problems was withdrawn after a bug was found, showing how delicate these questions are.
 
 **Read next.** Shor, "Polynomial-time algorithms for prime factorization and discrete logarithms on a quantum computer", *SIAM J. Comput.* 26 (1997). Nielsen and Chuang, Sections 5.3–5.4 and Appendix 4. Gidney and Ekerå, "How to factor 2048 bit RSA integers in 8 hours using 20 million noisy qubits", *Quantum* 5 (2021). Gidney, "How to factor 2048 bit RSA integers with less than a million noisy qubits" (2025).
+
+## Five books, one chapter
+
+:::merge
+all: Factoring becomes order finding, order finding becomes phase estimation.
+gentle | has a whole chapter on it, with an example calculated to the end and a discussion of its efficiency.
+nc | proves the success probability, and adds what number theory you need in an appendix.
+wong | does all steps with small numbers, including the modular exponentiation.
+hidary | explains a program that factors small numbers.
+survey | gives the numbers for real keys: logical qubits and Toffoli gates.
+differ: Cost estimates in books grow old quickly. In 2012 one spoke of a billion physical qubits, in 2019 of twenty million, in 2025 of less than one million for RSA-2048. Look for the newest estimate and for its assumptions.
+:::
+
+**Further reading on this topic**
+
+:::books
+mermin | Chapter 3 | Breaking RSA, step by step
+dewolf | Chapter 5 | Shor's algorithm in ten pages
+:::

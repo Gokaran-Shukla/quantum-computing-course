@@ -1,0 +1,265 @@
+{
+ "nc": {
+  "title": "Quantum Computation and Quantum Information",
+  "by": "Michael A. Nielsen and Isaac L. Chuang",
+  "ed": "10th anniversary edition, 2010",
+  "best": "the standard reference since 2000. It's precise and complete on the foundations, noise, codes and information theory.",
+  "url": "https://www.cambridge.org/9781107002173"
+ },
+ "gentle": {
+  "title": "Quantum Computing: A Gentle Introduction",
+  "by": "Eleanor Rieffel and Wolfgang Polak",
+  "ed": "2011",
+  "best": "careful readers who want every step explained, including the traps. It's strong on algorithms and entanglement.",
+  "url": "https://mitpressbookstore.mit.edu/book/9780262526678"
+ },
+ "wong": {
+  "title": "Introduction to Classical and Quantum Computing",
+  "by": "Thomas G. Wong",
+  "ed": "2022",
+  "best": "complete beginners. It needs only trigonometry, begins with ordinary bits, and its PDF is free.",
+  "url": "https://www.thomaswong.net/",
+  "free": true
+ },
+ "hidary": {
+  "title": "Quantum Computing: An Applied Approach",
+  "by": "Jack D. Hidary",
+  "ed": "2nd edition, 2021",
+  "best": "learning by code: hardware, libraries, and programs for the famous and the near-term algorithms.",
+  "url": "https://doi.org/10.1007/978-3-030-83274-2"
+ },
+ "survey": {
+  "title": "Quantum Algorithms: A Survey of Applications and End-to-end Complexities",
+  "by": "Alexander M. Dalzell and others",
+  "ed": "2025",
+  "best": "the present state: which applications really pay off, what the building blocks cost, and the surface code. Open access.",
+  "url": "https://arxiv.org/abs/2310.03011",
+  "free": true
+ },
+ "mermin": {
+  "title": "Quantum Computer Science: An Introduction",
+  "by": "N. David Mermin",
+  "ed": "2007",
+  "best": "computer scientists. It's short, clear, and has a style of its own."
+ },
+ "dewolf": {
+  "title": "Quantum Computing: Lecture Notes",
+  "by": "Ronald de Wolf",
+  "ed": "updated regularly",
+  "best": "algorithms, lower bounds and complexity, with exercises.",
+  "url": "https://arxiv.org/abs/1907.09415",
+  "free": true
+ },
+ "preskill": {
+  "title": "Lecture Notes for Physics 219: Quantum Computation",
+  "by": "John Preskill",
+  "ed": "updated over the years",
+  "best": "physicists. It's famous for its chapters on channels, error correction and anyons.",
+  "url": "http://theory.caltech.edu/~preskill/ph219/",
+  "free": true
+ },
+ "wilde": {
+  "title": "Quantum Information Theory",
+  "by": "Mark M. Wilde",
+  "ed": "2nd edition, 2017",
+  "best": "everything about entropy, compression and capacities, with full proofs.",
+  "url": "https://arxiv.org/abs/1106.1445",
+  "free": true
+ },
+ "linlin": {
+  "title": "Lecture Notes on Quantum Algorithms for Scientific Computation",
+  "by": "Lin Lin",
+  "ed": "2022",
+  "best": "modern algorithms: block encodings, qubitization, QSVT and linear systems.",
+  "url": "https://arxiv.org/abs/2201.08309",
+  "free": true
+ },
+ "childs": {
+  "title": "Lecture Notes on Quantum Algorithms",
+  "by": "Andrew M. Childs",
+  "ed": "updated regularly",
+  "best": "quantum walks, simulation and query complexity.",
+  "url": "https://www.cs.umd.edu/~amchilds/qa/",
+  "free": true
+ },
+ "bernhardt": {
+  "title": "Quantum Computing for Everyone",
+  "by": "Chris Bernhardt",
+  "ed": "2019",
+  "best": "readers with school mathematics who want the real ideas."
+ },
+ "yanofsky": {
+  "title": "Quantum Computing for Computer Scientists",
+  "by": "Noson S. Yanofsky and Mirco A. Mannucci",
+  "ed": "2008",
+  "best": "programmers who want the mathematics developed step by step."
+ },
+ "aaronson": {
+  "title": "Quantum Computing since Democritus",
+  "by": "Scott Aaronson",
+  "ed": "2013",
+  "best": "complexity, philosophy and humour, for people who like to argue."
+ },
+ "kitaev": {
+  "title": "Classical and Quantum Computation",
+  "by": "A. Yu. Kitaev, A. H. Shen and M. N. Vyalyi",
+  "ed": "2002",
+  "best": "mathematicians. It's compact and deep."
+ },
+ "gottesman": {
+  "title": "Stabilizer Codes and Quantum Error Correction",
+  "by": "Daniel Gottesman",
+  "ed": "PhD thesis, 1997",
+  "best": "the stabilizer formalism from its inventor.",
+  "url": "https://arxiv.org/abs/quant-ph/9705052",
+  "free": true
+ },
+ "fowler": {
+  "title": "Surface codes: Towards practical large-scale quantum computation",
+  "by": "Austin G. Fowler and others",
+  "ed": "2012",
+  "best": "learning the surface code from pictures.",
+  "url": "https://arxiv.org/abs/1208.0928",
+  "free": true
+ },
+ "barenco": {
+  "title": "Elementary gates for quantum computation",
+  "by": "Adriano Barenco and others",
+  "ed": "1995",
+  "best": "the constructions of gates that everybody uses.",
+  "url": "https://arxiv.org/abs/quant-ph/9503016",
+  "free": true
+ },
+ "cerezo": {
+  "title": "Variational quantum algorithms",
+  "by": "M. Cerezo and others",
+  "ed": "2021",
+  "best": "an overview of VQE, QAOA and their problems with training.",
+  "url": "https://arxiv.org/abs/2012.09265",
+  "free": true
+ },
+ "schuld": {
+  "title": "Machine Learning with Quantum Computers",
+  "by": "Maria Schuld and Francesco Petruccione",
+  "ed": "2nd edition, 2021",
+  "best": "a sober textbook on quantum machine learning."
+ },
+ "mcardle": {
+  "title": "Quantum computational chemistry",
+  "by": "Sam McArdle and others",
+  "ed": "2020",
+  "best": "the way from molecules to qubits, in detail.",
+  "url": "https://arxiv.org/abs/1808.10402",
+  "free": true
+ },
+ "szabo": {
+  "title": "Modern Quantum Chemistry",
+  "by": "Attila Szabo and Neil S. Ostlund",
+  "ed": "1989",
+  "best": "learning Hartree-Fock and correlation by hand. It's inexpensive."
+ },
+ "helgaker": {
+  "title": "Molecular Electronic-Structure Theory",
+  "by": "Trygve Helgaker, Poul Jorgensen and Jeppe Olsen",
+  "ed": "2000",
+  "best": "looking up the methods of quantum chemistry."
+ },
+ "sachdev": {
+  "title": "Quantum Phase Transitions",
+  "by": "Subir Sachdev",
+  "ed": "2nd edition, 2011",
+  "best": "the physics behind the spin models."
+ },
+ "banuls": {
+  "title": "Simulating lattice gauge theories within quantum technologies",
+  "by": "Mari Carmen Bañuls and others",
+  "ed": "2020",
+  "best": "quantum simulation for particle physics.",
+  "url": "https://arxiv.org/abs/1911.00003",
+  "free": true
+ },
+ "krantz": {
+  "title": "A quantum engineer's guide to superconducting qubits",
+  "by": "Philip Krantz and others",
+  "ed": "2019",
+  "best": "how transmons are designed, controlled and read out.",
+  "url": "https://arxiv.org/abs/1904.06560",
+  "free": true
+ },
+ "bruzewicz": {
+  "title": "Trapped-ion quantum computing: Progress and challenges",
+  "by": "Colin D. Bruzewicz and others",
+  "ed": "2019",
+  "best": "how ion traps compute.",
+  "url": "https://arxiv.org/abs/1904.04178",
+  "free": true
+ },
+ "portugal": {
+  "title": "Quantum Walks and Search Algorithms",
+  "by": "Renato Portugal",
+  "ed": "2nd edition, 2018",
+  "best": "a whole book on Module 18."
+ },
+ "lucas": {
+  "title": "Ising formulations of many NP problems",
+  "by": "Andrew Lucas",
+  "ed": "2014",
+  "best": "recipes for turning puzzles into Ising models.",
+  "url": "https://arxiv.org/abs/1302.5843",
+  "free": true
+ },
+ "sakurai": {
+  "title": "Modern Quantum Mechanics",
+  "by": "J. J. Sakurai and Jim Napolitano",
+  "ed": "3rd edition, 2020",
+  "best": "quantum mechanics itself, beginning with spin."
+ },
+ "axler": {
+  "title": "Linear Algebra Done Right",
+  "by": "Sheldon Axler",
+  "ed": "4th edition, 2024",
+  "best": "linear algebra with proofs that explain.",
+  "url": "https://linear.axler.net/",
+  "free": true
+ },
+ "wiseman": {
+  "title": "Quantum Measurement and Control",
+  "by": "Howard M. Wiseman and Gerard J. Milburn",
+  "ed": "2009",
+  "best": "measurements that go on in time."
+ },
+ "cover": {
+  "title": "Elements of Information Theory",
+  "by": "Thomas M. Cover and Joy A. Thomas",
+  "ed": "2nd edition, 2006",
+  "best": "Shannon's theory."
+ },
+ "vanmeter": {
+  "title": "Quantum Networking",
+  "by": "Rodney Van Meter",
+  "ed": "2014",
+  "best": "repeaters and networks as engineering."
+ },
+ "feynman": {
+  "title": "Feynman Lectures on Computation",
+  "by": "Richard P. Feynman",
+  "ed": "1996",
+  "best": "the physics of computing, told by a great storyteller."
+ },
+ "nandtotetris": {
+  "title": "The Elements of Computing Systems (Nand to Tetris)",
+  "by": "Noam Nisan and Shimon Schocken",
+  "ed": "2nd edition, 2021",
+  "best": "building a whole computer yourself. The course material is free.",
+  "url": "https://www.nand2tetris.org/",
+  "free": true
+ },
+ "qiskit": {
+  "title": "IBM Quantum Learning and the Qiskit documentation",
+  "by": "IBM",
+  "ed": "updated regularly",
+  "best": "current code and courses.",
+  "url": "https://quantum.cloud.ibm.com/learning",
+  "free": true
+ }
+}

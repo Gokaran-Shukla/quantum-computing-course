@@ -4,9 +4,19 @@ part: Part VII · Hardware, Complexity and Practice
 focus: ★★ Important
 time: 9 h
 summary: How qubits are actually built and controlled. The DiVincenzo criteria; superconducting circuits (the transmon Hamiltonian, charge dispersion and anharmonicity, microwave control, dispersive readout, two-qubit gates and the leakage problem); trapped ions (hyperfine qubits, Mølmer–Sørensen gates, shuttling architectures); neutral atoms (optical tweezers, the Rydberg blockade, reconfigurable arrays, erasure conversion); photonic, spin and topological approaches; the control stack from cryostat to compiler; a comparison of platforms as of 2026 and the roads to fault tolerance. Project - pulse-level control of a three-level transmon: Gaussian π pulses, leakage to the second excited state, and how DRAG pulses suppress leakage and phase errors.
+tag: How qubits are really built: superconductors, ions, atoms, light, and what each does best.
+first: 1,2,3,4,6
 ---
 
 Every algorithm in this course runs on physical systems with very different strengths. A gate that takes 30 ns on a superconducting chip takes 100 μs on a trapped ion, but the ion keeps its coherence for seconds; neutral atoms can be rearranged mid-computation; photons fly at the speed of light but rarely interact. Understanding the hardware tells you which algorithms and error-correction schemes fit where, how to read device specifications, and why progress looks the way it does.
+
+:::start
+plain: A qubit can be a tiny electrical circuit, a single atom or a flash of light. Each is good at something: one is fast, another stays coherent for long, a third can be moved. There's no winner yet.
+can: name the requirements for a quantum computer
+can: explain how the main platforms work
+can: compare machines fairly
+words: DiVincenzo criteria, transmon, trapped ion, neutral atom, photonic qubit, coherence time, two-qubit gate, crosstalk
+:::
 
 ## 32.1 What a quantum computer needs
 
@@ -183,6 +193,91 @@ Which statements are correct?
 > Reconfigurability is one of neutral atoms' key strengths: atoms are moved between gates to create any interaction graph.
 :::
 
+## 32.7 Two instructive outsiders: magnetic resonance and defects in diamond
+
+**Nuclear magnetic resonance (NMR)** ran the first quantum algorithms, up to factoring 15 with seven nuclear spins in 2001. Today nobody builds large computers with it. Why not?
+
+The qubits are nuclear spins in a liquid, about $10^{20}$ identical molecules at room temperature. The energy gap is far smaller than $k_BT$, so the spins are almost completely random. The surplus in the lower state is only
+
+$$\epsilon = \tanh\frac{hf}{2k_BT}\approx\frac{hf}{2k_BT} .$$
+
+With 500 MHz and 300 K that's about $4\cdot10^{-5}$. One works with this tiny surplus and calls it a *pseudo-pure* state. But for $n$ qubits, the useful signal shrinks like $n\,\epsilon/2^n$: each additional qubit halves it. That's an exponential wall. NMR's pulses and tricks, however, live on in every other platform: composite pulses, spin echo, dynamical decoupling.
+
+**The nitrogen–vacancy (NV) centre in diamond** goes the opposite way: one single defect, whose spin is initialised and read out with green laser light, *at room temperature*. As a computer it's hard to scale, because two centres can't be placed next to each other precisely enough. But as a **sensor** it's superb, since it feels tiny magnetic fields within nanometres. And as a node of a quantum network it has made history: the first loophole-free Bell test (2015) used two such centres 1.3 km apart.
+
+The lesson: a qubit that's unsuitable for computing may be the best one for measuring or communicating (Module 39).
+
+:::quiz single
+Why doesn't the NMR signal of a *single* qubit decay in the same hopeless way?
+- [ ] One spin is always pure
+- [x] There are $10^{20}$ molecules, so even a surplus of $10^{-5}$ is a strong signal. Only the factor $2^{-n}$ is hopeless
+- [ ] It's cooled to zero
+- [ ] The signal doesn't depend on temperature
+> The number of molecules is fixed, the factor $2^{-n}$ isn't: with 30 qubits it's $10^{-9}$.
+:::
+
+:::exercise The exponential wall
+Write `polarisation(f, T)` for a frequency in Hz and a temperature in K, and `signal(n, f, T)` $= n\epsilon/2^n$. Then `max_qubits(f, T, molecules, needed)`: the largest $n\ge1$ for which `signal * molecules >= needed`, or 0 if even $n = 1$ isn't enough. (Note that $n/2^n$ never increases with $n$.)
+
+```python starter
+import math
+
+def polarisation(f, T):
+    return 1.0
+
+def signal(n, f, T):
+    return polarisation(f, T) / n
+
+def max_qubits(f, T, molecules, needed):
+    return 1
+```
+
+```python solution
+import math
+
+h, kB = 6.62607015e-34, 1.380649e-23
+
+def polarisation(f, T):
+    return math.tanh(h * f / (2 * kB * T))
+
+def signal(n, f, T):
+    return n * polarisation(f, T) / 2 ** n
+
+def max_qubits(f, T, molecules, needed):
+    n = 0
+    while signal(n + 1, f, T) * molecules >= needed:
+        n += 1
+    return n
+```
+
+```python tests
+check_close(polarisation(500e6, 300), 4.0e-5, "500 MHz at room temperature: 4e-5", tol=1e-6)
+check(polarisation(5e9, 0.02) > 0.9999, "a 5 GHz transmon at 20 mK is almost pure")
+check_close(signal(2, 5e8, 300) / signal(1, 5e8, 300), 1.0, "from one to two qubits the signal stays")
+n = max_qubits(500e6, 300, 1e18, 1e10)
+check(n == 15, "10^18 molecules, at least 10^10 needed: 15 qubits")
+check(max_qubits(500e6, 300, 1e21, 1e10) - n in (10, 11), "a thousand times more substance: only about ten more qubits")
+```
+
+**Line by line.** The two level populations are proportional to $e^{\pm hf/2k_BT}$, and their normalised difference is the $\tanh$. In the last test, a factor of 1000 in the amount buys $\log_2 1000\approx10$ qubits (and a little more from the factor $n$). The same formula explains why superconducting qubits work at 20 mK: there $hf\gg k_BT$.
+:::
+
+## This module on one page
+
+- Needed: good qubits, preparation, coherence, universal gates, measurement.
+- Superconducting: fast (tens of ns), short coherence, fixed neighbours.
+- Ions: very accurate, all-to-all, slow.
+- Neutral atoms: many, movable, parallel gates.
+- Photons: ideal for communication; gates succeed only with some probability.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| Comparing only numbers of qubits | also errors, connectivity and speed |
+| Long $T_2$ is enough | what counts is $T_2$ divided by gate time |
+| Averages from a data sheet | the worst pair limits large circuits |
+
 ## Challenge questions
 
 **1.** Why does a transmon need anharmonicity, and what limits how short a single-qubit pulse can be?
@@ -282,3 +377,21 @@ for T in (4, 6, 8, 12, 20):
 - **Atom and ion architectures for fault tolerance**: continuous reloading, zoned architectures with storage, entangling and readout zones, and transversal-gate-based logical computation.
 
 **Read next.** Krantz et al., "A quantum engineer's guide to superconducting qubits", *Appl. Phys. Rev.* 6, 021318 (2019). Bruzewicz, Chiaverini, McConnell and Sage, "Trapped-ion quantum computing: progress and challenges", *Appl. Phys. Rev.* 6, 021314 (2019). Saffman, Walker and Mølmer, "Quantum information with Rydberg atoms", *Rev. Mod. Phys.* 82, 2313 (2010). Koch et al., "Charge-insensitive qubit design derived from the Cooper pair box", *PRA* 76, 042319 (2007).
+
+## Five books, one chapter
+
+:::merge
+all: The same criteria for every platform, and every platform fails a different one most easily.
+nc | explains the physics of early designs, with NMR, cavities and ions, still very instructive (section 32.7 here).
+hidary | goes through nine technologies one after the other in the style of a survey.
+wong | gives a short overview of physical qubits right in his chapter on one qubit.
+gentle | leaves hardware to the last chapter, in outline.
+differ: No other chapter ages so fast. Neutral atoms, today among the leaders, hardly appear in books before 2020. Principles from books, numbers from current papers.
+:::
+
+**Further reading on this topic**
+
+:::books
+krantz | the whole review | A quantum engineer's guide to superconducting qubits, free on arXiv
+bruzewicz | the whole review | Trapped-ion quantum computing: progress and challenges, free on arXiv
+:::

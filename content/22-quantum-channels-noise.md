@@ -4,9 +4,19 @@ part: Part IV · Noise, Errors and Fault Tolerance
 focus: ★★★ Core
 time: 8 h
 summary: How real qubits fail, in the language that error correction needs. Quantum channels as completely positive trace-preserving maps; Kraus operators, Stinespring dilation and the Choi matrix; the standard qubit channels and their action on the Bloch ball; T1, T2, Ramsey and echo experiments; the Lindblad master equation; coherent versus stochastic errors and why twirling helps; gate fidelities, SPAM and leakage; and noisy circuit simulation. Project - characterise a simulated superconducting qubit like an experimentalist: T1, Ramsey (T2* with detuning) and Hahn-echo (T2) experiments from a Lindblad model with shot noise and low-frequency noise, with fitted coherence times.
+tag: What really happens to a qubit: every kind of noise in one formula.
+first: 1,2,3,4
 ---
 
 A real qubit is never isolated. It exchanges energy with its surroundings, its frequency fluctuates, control pulses are slightly wrong, and measurements misread. Each of these is a **quantum channel**: a map from density matrices to density matrices. Understanding channels tells you what errors look like, how fast they accumulate, and which ones error correction (Modules 23–24) can fix.
+
+:::start
+plain: A qubit is like a spinning top. It loses height (it falls to the ground state), it loses its beat (the phase drifts), and somebody may bump into the table. A quantum channel is the general description of all that.
+can: write noise with Kraus operators
+can: tell T1 from T2
+can: explain why coherent errors are worse than they look
+words: quantum channel, Kraus operators, depolarizing channel, amplitude damping, dephasing, relaxation time, coherence time, process fidelity
+:::
 
 ## 22.1 Quantum channels
 
@@ -223,6 +233,90 @@ measure q[0] -> c[0];
 measure q[1] -> c[1];
 :::
 
+## 22.6 Undoing noise? Almost never, and when you can
+
+A rotation by mistake can be undone by the opposite rotation. Can a noise channel be undone in the same way, by another *channel*?
+
+**Theorem.** A channel has an inverse that is also a channel only if it's a unitary rotation (or adds a fresh ancilla). Real noise loses information to the environment, and nothing you do to the qubit alone brings it back.
+
+You see it on the Bloch ball: noise makes the ball *smaller*, and the trace distance between two states can only fall under any channel. An inverse would have to make it grow. **Data processing never makes states easier to distinguish.**
+
+Three escapes, each with its price:
+
+1. **Mitigation** (Module 25): apply the *mathematical* inverse, which has negative "probabilities", by sampling and signs. It costs more shots, and corrects averages only.
+2. **Encoding** (Module 23): spread the state over several qubits *before* the noise, so that the environment learns nothing about it. Then recovery is possible.
+3. **Erasures:** if you know *when and where* a qubit was lost, much more can be saved. Some platforms are built so that most errors announce themselves.
+
+:::quiz single
+Two states have trace distance 0.8. After some noise it's 0.3. Can any later operation bring it back to 0.8?
+- [ ] Yes, by repeating the noise backwards
+- [ ] Yes, with a strong enough amplifier
+- [x] No: no channel increases the trace distance
+- [ ] Only for pure states
+> An amplifier would be a kind of cloning machine. The noise has made the states harder to tell apart for good.
+:::
+
+:::exercise The inverse that isn't a channel
+The depolarising channel shrinks the Bloch ball by $f = 1-p$: $\mathcal E(\rho) = f\rho + (1-f)I/2$. Write `invert(rho, f)`, the mathematical inverse. Then `negativity(f)`: apply the inverse with factor $f$ to one half of a Bell pair and return the smallest eigenvalue of the result. A negative one proves that the inverse is no physical process.
+:::hint Hint
+For the second part work on the $4\times4$ matrix: $\mathcal E^{-1}(\rho_{AB}) = \tfrac1f\rho_{AB} - \tfrac{1-f}{f}\,\tfrac I2\otimes\rho_B$, acting on qubit $A$.
+:::
+
+```python starter
+import numpy as np
+from qc import bell, density, partial_trace
+
+def invert(rho, f):
+    return rho
+
+def negativity(f):
+    return 0.0
+```
+
+```python solution
+import numpy as np
+from qc import bell, density, partial_trace
+
+def invert(rho, f):
+    return (rho - (1 - f) * np.eye(2) / 2) / f
+
+def negativity(f):
+    rho = density(bell(0))
+    rho_b = partial_trace(rho, keep=[1])
+    out = (rho - (1 - f) * np.kron(np.eye(2) / 2, rho_b)) / f
+    return np.linalg.eigvalsh(out)[0]
+```
+
+```python tests
+import numpy as np
+from qc import ket, density
+psi = density((ket("0") + 0.4j * ket("1")) / np.hypot(1, 0.4))
+noisy = 0.7 * psi + 0.3 * np.eye(2) / 2
+check_close(invert(noisy, 0.7), psi, "as mathematics, the inverse works")
+check_close(negativity(1.0), 0, "no noise: the identity is a fine channel")
+check(negativity(0.7) < -0.05, "for f = 0.7 a negative 'probability' appears")
+check_close(negativity(0.5), (1 - 2) / 4, "smallest eigenvalue (1 - 1/f) / 4")
+```
+
+**Line by line.** Solve $\sigma = f\rho+(1-f)I/2$ for $\rho$. Applied to a *single* qubit that came out of the channel, everything looks fine. The test with half of an entangled pair is stricter: a true channel must keep that state positive as well (**complete positivity**). It doesn't, so no apparatus can do it. Error cancellation in Module 25 samples exactly this negative quantity, and the sampling cost is the price.
+:::
+
+## This module on one page
+
+- $\mathcal E(\rho) = \sum_kK_k\rho K_k^\dagger$ with $\sum_kK_k^\dagger K_k = I$.
+- $T_1$: loss of energy. $T_2$: loss of phase. Always $T_2\le2T_1$.
+- Random errors add up in probability, coherent ones in amplitude.
+- The same average fidelity can hide very different worst cases.
+- Preparation and measurement make errors too, and leakage leaves the qubit altogether.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "All noise is depolarising" | a model for convenience; look at the real one |
+| Kraus operators are unique | many sets describe the same channel |
+| Fidelity 99.9 % means failure 0.1 % per circuit | per gate! Multiply by the number of gates |
+
 ## Challenge questions
 
 **1.** Derive the Kraus operators of amplitude damping from a Stinespring dilation: a qubit interacting with an environment qubit in $\ket0$ via a partial swap $\ket{10}\mapsto\sqrt{1-\gamma}\ket{10} + \sqrt\gamma\ket{01}$.
@@ -355,3 +449,20 @@ print(f"T2  = {T2_fit:.1f} ± {np.sqrt(cov[1, 1]):.1f} us   (true {T2:.1f})")
 - **Biased-noise qubits**: cat qubits suppress bit flips exponentially, leaving mostly phase flips, which repetition-like codes correct cheaply (Module 24).
 
 **Read next.** Nielsen and Chuang, Chapter 8. Krantz et al., "A quantum engineer's guide to superconducting qubits", *Appl. Phys. Rev.* 6, 021318 (2019). Wallman and Emerson, "Noise tailoring for scalable quantum computation via randomized compiling", *PRA* 94, 052325 (2016).
+
+## Five books, one chapter
+
+:::merge
+all: Any noise is a completely positive map with Kraus operators, and a few standard channels cover most cases.
+nc | is the classic account: three equivalent pictures, examples on the Bloch ball, and limits of the formalism.
+gentle | treats decoherence as entanglement with an environment you can't see.
+hidary | mentions noise where it explains the machines.
+differ: Books call the same channel by different parameters. A "depolarising probability $p$" may include or exclude the identity part, a factor of 4/3 for one qubit. Always look at how much the Bloch vector shrinks.
+:::
+
+**Further reading on this topic**
+
+:::books
+preskill | Chapter 3 | Channels, master equations and decoherence
+wilde | Chapter 4 | The noisy quantum theory, systematically
+:::

@@ -4,9 +4,19 @@ part: Part V · Near-Term and Hybrid Algorithms
 focus: ★★ Important
 time: 8 h
 summary: Can quantum computers solve hard optimisation problems better? Combinatorial optimisation as finding ground states of Ising Hamiltonians (QUBO to Ising); the adiabatic theorem and quantum annealing, and the role of the spectral gap; the quantum approximate optimisation algorithm, its depth-1 analysis on MaxCut, parameter concentration, transfer and interpolation; limits from locality and symmetry; the Goemans–Williamson benchmark; and the state of evidence for quantum advantage in optimisation. Project - QAOA for MaxCut on random 3-regular graphs up to depth 6, with interpolation initialisation, parameter transfer between graphs, and comparison against classical local search.
+tag: Hard puzzles of choice (who with whom, which route first) as a search for the lowest energy.
+first: 1,2,3,5
 ---
 
 Many problems in logistics, finance, chip design and science ask for the best of exponentially many configurations. Most interesting cases are NP-hard, so no quantum algorithm is expected to solve them efficiently in the worst case (Module 33), and Grover gives only a quadratic speed-up for brute force (Module 17). The question is whether quantum heuristics find better solutions, or good solutions faster, on the instances people care about. This module covers the two main approaches, quantum annealing and QAOA, and what is known about how well they work.
+
+:::start
+plain: Seat your guests so that as few enemies as possible sit at the same table. Such a puzzle can be written as an energy: every quarrel costs one unit. Then you ask nature, or a quantum circuit, for a state of low energy.
+can: write MaxCut and similar problems as an Ising model
+can: run QAOA
+can: say what's known about its advantage, honestly
+words: combinatorial optimisation, Ising model, MaxCut, QUBO, quantum annealing, adiabatic theorem, mixer, approximation ratio
+:::
 
 ## 27.1 Optimisation as a ground-state problem
 
@@ -184,6 +194,86 @@ Which statements are supported by current theory and evidence?
 > Optimisation is one of the most hyped application areas. The defensible claims are a polynomial (often quadratic) speed-up for some problem families under fault-tolerant execution, and open questions about heuristics on structured instances.
 :::
 
+## 27.6 Finding the minimum with Grover: a guaranteed speed-up
+
+QAOA and annealing are heuristics. There's also a method with a **proven** quadratic advantage, by Dürr and Høyer (1996):
+
+1. Choose a random solution $x$ and note its cost $c$.
+2. Use Grover's search to find any solution with cost **smaller than** $c$. (The oracle compares costs. The number of solutions is unknown, so use the version of section 17.5.)
+3. Replace $x$ and $c$, and repeat until nothing better is found.
+
+How often do you repeat? Each success lands at a *random* place among the better ones, so on average the rank halves. After about $\ln N$ rounds you're at the minimum. And because the last rounds are by far the most expensive, the total is only about $\sqrt N$ again, not $\sqrt N\ln N$: the proven bound is $\tfrac{45}4\sqrt N$ calls.
+
+**Is that useful?** For a problem with $n$ yes/no decisions, $\sqrt{2^n} = 2^{n/2}$ is still exponential. And good classical solvers don't try all $2^n$ cases. For some problems they already need far less than $2^{n/2}$. An honest comparison is with the *best* classical method, and there are quantum versions of branch-and-bound that speed those up in turn (Montanaro).
+
+:::quiz single
+For an optimisation problem with $n = 60$, the best classical solver takes about $2^{0.4n}$ steps. Does Dürr–Høyer win, counting steps only?
+- [ ] Yes, $2^{0.5n}$ is smaller
+- [x] No, $2^{0.5n}$ is larger
+- [ ] They're equal
+- [ ] Yes, quadratically
+> $2^{30}$ against $2^{24}$. "Quadratic speed-up" always means: compared with *that* classical method.
+:::
+
+:::exercise Minimum finding, simulated
+Simulate the logic, not the circuit. Write `minimum(cost, rng)`: `cost` is an array. Start with a random index. In each round choose uniformly among all indices with *strictly smaller* cost (that's what Grover returns). Count $\sqrt{N/k}$ calls for a round in which $k$ better ones exist, and $\sqrt N$ for the last, unsuccessful search. Return `(index, calls)`.
+
+```python starter
+import numpy as np
+
+def minimum(cost, rng):
+    i = rng.integers(len(cost))
+    return i, np.sqrt(len(cost))
+```
+
+```python solution
+import numpy as np
+
+def minimum(cost, rng):
+    N = len(cost)
+    i, calls = int(rng.integers(N)), 0.0
+    while True:
+        better = np.flatnonzero(cost < cost[i])
+        if len(better) == 0:
+            return i, calls + np.sqrt(N)
+        calls += np.sqrt(N / len(better))
+        i = int(rng.choice(better))
+```
+
+```python tests
+import numpy as np
+rng = np.random.default_rng(7)
+ok, calls = True, {}
+for N in (256, 4096):
+    runs = []
+    for _ in range(120):
+        c = rng.permutation(N).astype(float)
+        i, k = minimum(c, rng); ok &= c[i] == 0; runs.append(k)
+    calls[N] = np.mean(runs)
+check(ok, "it always ends at the minimum")
+check(3.2 < calls[4096] / calls[256] < 4.8, "16 times more items: about 4 times more calls")
+check(calls[4096] < 45 / 4 * np.sqrt(4096), "below the proven bound")
+```
+
+**Line by line.** `flatnonzero` gives the indices of all better solutions. The expected cost of a round is $\sqrt{N/k}$ with $k$ better ones, so early rounds are cheap and the last ones, with $k = 1, 2, \dots$, dominate. The chance that rank $k$ is visited at all is only $\tfrac1{k+1}$, and $\sum_k\tfrac1{k+1}\sqrt{N/k}$ converges to a constant times $\sqrt N$. That's why no logarithm appears.
+:::
+
+## This module on one page
+
+- Cost function → diagonal Hamiltonian → low-energy state.
+- Annealing: change slowly from an easy Hamiltonian to the hard one. The gap decides how slowly.
+- QAOA: alternate cost and mixer. $p\to\infty$ would be exact.
+- On 3-regular graphs one layer guarantees a cut of 0.6924 of the maximum.
+- No proof of an advantage for practical problems so far.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "Quantum computers solve NP-complete problems fast" | nobody expects that |
+| Comparing with random guessing | compare with Goemans–Williamson or a modern solver |
+| Penalty terms without checking them | too weak: invalid solutions; too strong: a rugged landscape |
+
 ## Challenge questions
 
 **1.** Show that QAOA at depth $p$ with $\gamma_k = k\,\delta t/T$ and $\beta_k = (1 - k/p)\,\delta t$ approximates the adiabatic evolution, and explain why it should converge to the optimum as $p\to\infty$.
@@ -310,3 +400,21 @@ print(f"one-flip local search, 100 starts: mean ratio {np.mean(found) / cmax:.4f
 - **Analog optimisation with neutral atoms**: Rydberg arrays natively encode maximum independent set problems on unit-disk graphs (Ebadi et al., *Science* 2022).
 
 **Read next.** Farhi, Goldstone and Gutmann, "A quantum approximate optimization algorithm", arXiv:1411.4028 (2014). Zhou, Wang, Choi, Pichler and Lukin, *PRX* 10, 021067 (2020). Albash and Lidar, "Adiabatic quantum computation", *Rev. Mod. Phys.* 90, 015002 (2018). Abbas et al., "Challenges and opportunities in quantum optimization", *Nature Reviews Physics* 6, 718 (2024).
+
+## Five books, one chapter
+
+:::merge
+all: Optimisation problems can be written as energies, and quantum mechanics offers several ways to lower them.
+hidary | presents QAOA with a code example.
+survey | treats combinatorial and continuous optimisation separately, with the best classical competitors and the adiabatic algorithm as a building block.
+nc | gives the background: speeding up NP-complete problems by Grover's search, and what's impossible.
+gentle | describes the adiabatic model as an alternative to circuits.
+differ: The optimism varies strongly. Ask every source two questions: compared with which classical algorithm? And is the advantage proven, measured, or hoped for?
+:::
+
+**Further reading on this topic**
+
+:::books
+dewolf | Chapter 7 | Grover's search and its applications
+lucas | the whole paper | Ising formulations of many NP problems, free
+:::

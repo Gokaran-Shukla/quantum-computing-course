@@ -4,9 +4,19 @@ part: Part II · Quantum Information
 focus: ★★★ Core
 time: 8 h
 summary: The first protocols of quantum information, and the rules they obey. The no-cloning theorem, from linearity and from inner products, and what can be copied; optimal approximate cloning; why entanglement can't send signals; superdense coding (two bits for one qubit, paid for with an ebit); quantum teleportation derived step by step, with mid-circuit measurement and feed-forward, and in deferred form; entanglement swapping and the idea of a quantum repeater; and gate teleportation, the trick behind fault-tolerant T gates. Project - teleportation in practice: shot-by-shot simulation, noisy shared entanglement and the 2/3 classical limit, and a repeater chain with entanglement swapping and purification.
+tag: What you can't do with quantum information, and the elegant ways around it.
+first: 1,2,3,4
 ---
 
 Quantum information cannot be copied, yet it can be moved without travelling: teleportation sends an unknown qubit using one shared Bell pair and two classical bits. And one qubit can carry two classical bits, if the sender and receiver share entanglement first. These protocols are the first places where entanglement acts as a **resource** that is consumed, and they obey strict accounting rules that rule out faster-than-light signalling.
+
+:::start
+plain: You can't photocopy a quantum state. But you can move it to another place, if you've prepared an entangled pair and make a phone call. The original disappears, so there's still only one.
+can: prove that copying is impossible
+can: teleport a qubit and explain each step
+can: send two bits with one qubit
+words: no-cloning theorem, teleportation, superdense coding, Bell measurement, no-signalling, entanglement swapping
+:::
 
 ## 10.1 The no-cloning theorem
 
@@ -316,6 +326,80 @@ In magic-state injection, what does the circuit consume to apply a T gate?
 > A CNOT between the data qubit and the magic state $T\ket+$, a measurement, and a classically controlled $S$ correction apply $T$ to the data, using only Clifford operations plus the resource state. Preparing that state is the expensive part.
 :::
 
+## 10.7 Quantum secret sharing
+
+Alice wants to give a secret to Bob and Charlie so that **neither can read it alone, but both together can**. She uses a GHZ state $\tfrac1{\sqrt2}(\ket{000}+\ket{111})$, one qubit for each of the three (Hillery, Bužek and Berthiaume, 1999).
+
+**For a classical bit.** Each of them measures in the $X$ or $Y$ basis, chosen at random, and announces the basis, not the result. The GHZ state is an eigenstate of $XXX$ (value $+1$) and of $XYY$, $YXY$, $YYX$ (value $-1$). So in half of the runs (those with an even number of $Y$s) Alice's result is fixed by the *product* of Bob's and Charlie's. Either of them alone sees a fair coin.
+
+**For a qubit.** Alice teleports $\ket\psi$ into the GHZ state. Then the state is spread over Bob's and Charlie's qubits. If Charlie measures in the $X$ basis and tells Bob the result, Bob can restore $\ket\psi$ with at most a $Z$ gate. Without Charlie's help he has only a useless mixture.
+
+This protocol is more than a game: a quantum error-correcting code does exactly the same thing. It spreads a state so that no small part knows anything about it, and so losing a small part does no harm (Module 23).
+
+:::quiz multi
+Alice, Bob and Charlie share GHZ states and measure in $X$ or $Y$. In which runs can Bob and Charlie together find Alice's result?
+- [x] All three measured $X$
+- [ ] Alice $X$, Bob $X$, Charlie $Y$
+- [x] Alice $X$, Bob $Y$, Charlie $Y$
+- [ ] All three measured $Y$
+> The number of $Y$s must be even. For $XXY$ and $YYY$ the expectation value is 0, so the results are uncorrelated.
+:::
+
+:::exercise Share a bit
+Write `alice_bit(bases, b, c)`. `bases` is a string such as `"XYY"` (Alice, Bob, Charlie), and `b`, `c` are Bob's and Charlie's results as bits (0 for $+1$, 1 for $-1$). Return Alice's bit, or `None` if this combination of bases tells nothing.
+
+```python starter
+def alice_bit(bases, b, c):
+    return b ^ c
+```
+
+```python solution
+def alice_bit(bases, b, c):
+    ys = bases.count("Y")
+    if ys % 2:
+        return None
+    sign = 0 if ys == 0 else 1
+    return b ^ c ^ sign
+```
+
+```python tests
+import numpy as np
+from itertools import product
+from qc import ket, kron
+ghz = (ket("000") + ket("111")) / np.sqrt(2)
+vec = {("X", 0): ket("+"), ("X", 1): ket("-"), ("Y", 1): np.array([1, -1j]) / np.sqrt(2)}
+vec[("Y", 0)] = np.array([1, 1j]) / np.sqrt(2)
+ok = True; useless = True
+for bases in map("".join, product("XY", repeat=3)):
+    for a, b, c in product((0, 1), repeat=3):
+        p = abs(np.vdot(kron(vec[(bases[0], a)], vec[(bases[1], b)], vec[(bases[2], c)]), ghz)) ** 2
+        g = alice_bit(bases, b, c)
+        if g is None: useless &= abs(p - 1 / 8) < 1e-9
+        else: ok &= (abs(p - 1 / 4) < 1e-9) == (a == g)
+check(ok, "whenever a bit is returned, it is exactly the one the GHZ state allows")
+check(useless, "None is returned only when all results are equally likely")
+check(alice_bit("XXX", 1, 0) == 1 and alice_bit("XYY", 1, 0) == 0, "two examples")
+```
+
+**Line by line.** The product of the three signs is $+1$ for $XXX$ and $-1$ for two $Y$s. In bits: $a\oplus b\oplus c = 0$ or $1$, so $a = b\oplus c$ with or without an extra flip. The starter forgot the minus sign, and gave an answer where there's none.
+:::
+
+## This module on one page
+
+- No machine copies unknown states: cloning isn't linear.
+- Entanglement alone transmits nothing.
+- Superdense coding: 1 qubit + 1 ebit → 2 bits.
+- Teleportation: 2 bits + 1 ebit → 1 qubit. The original is destroyed.
+- Swapping entangles particles that have never met.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "Teleportation is faster than light" | Bob needs the two classical bits |
+| "Teleportation copies" | Alice's qubit is left without the state |
+| "No-cloning forbids preparing many copies" | known states can be made as often as you like |
+
 ## Challenge questions
 
 **1.** Show that the optimal "measure and prepare" strategy for transmitting an unknown qubit (no entanglement) reaches average fidelity $\tfrac23$, and that teleportation with a Werner resource $\rho_F = F\ketbra{\Phi^+}{\Phi^+} + \tfrac{1-F}3(I - \ketbra{\Phi^+}{\Phi^+})$ reaches $\tfrac{2F+1}3$.
@@ -449,3 +533,21 @@ plt.show()
 - **Port-based teleportation** removes Bob's correction step, at the price of many more ebits. It is a tool for programmable processors and for proofs about non-local computation and position-based cryptography.
 
 **Read next.** Nielsen and Chuang, Sections 1.3.7, 2.3 and 12.1. Bennett et al., "Teleporting an unknown quantum state via dual classical and Einstein–Podolsky–Rosen channels", *Phys. Rev. Lett.* 70 (1993). Wootters and Zurek, "A single quantum cannot be cloned", *Nature* 299 (1982). Briegel, Dür, Cirac and Zoller, "Quantum repeaters", *Phys. Rev. Lett.* 81 (1998).
+
+## Five books, one chapter
+
+:::merge
+all: Copying is impossible, moving is possible, and entanglement plus classical bits is a currency.
+nc | uses teleportation on its first pages as the best example of how surprising quantum information is.
+gentle | derives both protocols from Bell states, and lists further protocols, secret sharing among them, in its last chapter.
+wong | goes through each step with explicit states.
+hidary | gives complete programs for both.
+differ: Some books draw teleportation with a measurement in the middle, others postpone it to the end. By the principle of deferred measurement the two are equivalent, though only the first is useful at a distance.
+:::
+
+**Further reading on this topic**
+
+:::books
+wilde | Chapters 3 and 6 | The three basic protocols and their optimality
+mermin | Chapter 6 | Teleportation and dense coding
+:::

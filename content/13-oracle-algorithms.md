@@ -4,9 +4,19 @@ part: Part III · Quantum Algorithms
 focus: ★★★ Core
 time: 8 h
 summary: The first quantum speed-ups, in their cleanest setting. The query model and its oracles; phase kickback as the universal trick; Deutsch's algorithm (one query instead of two); Deutsch–Jozsa (constant versus balanced, deterministically, with one query) and an honest look at randomised classical algorithms; Bernstein–Vazirani (a hidden string from one query); Simon's algorithm, the first exponential separation, with its sampling step and linear algebra over GF(2); and the hidden subgroup framework that leads to Shor's algorithm. Project - Simon's algorithm end to end with random oracles, compared against the classical collision search.
+tag: The first algorithms that beat every classical one, and the trick that they share.
+first: 1,2,3,4
 ---
 
 How do you prove that a quantum computer is faster? For real problems like factoring, nobody can prove that classical algorithms are slow. But in the **query model**, where an algorithm learns about a function only by calling it, quantum advantages can be **proven**. These oracle problems are artificial, but they introduced every key idea: superposition of inputs, phase kickback, interference through Hadamards, and extracting global properties of functions. Simon's algorithm directly inspired Shor's.
+
+:::start
+plain: You have a sealed box that answers questions about a function. How many questions do you need? By asking in superposition and letting the answers interfere, you sometimes need one instead of thousands.
+can: use phase kickback
+can: solve the problems of Deutsch–Jozsa, Bernstein–Vazirani and Simon
+can: say when a query speed-up is a real one
+words: oracle, query complexity, phase kickback, Hadamard transform, promise problem, hidden subgroup problem, interference
+:::
 
 ## 13.1 The query model
 
@@ -284,6 +294,92 @@ What do Simon's algorithm and Shor's algorithm have in common?
 > Simon uses the Fourier transform over $\mathbb Z_2^n$, which is just $H^{\otimes n}$; Shor uses the Fourier transform over $\mathbb Z_{2^m}$ to find a period. Both give exponential separations.
 :::
 
+## 13.7 Where the speed-up ends: parity
+
+Oracle algorithms look like magic, so it's healthy to see a problem where they help very little. Given a hidden string $x_1x_2\dots x_N$, is the number of ones even or odd? Classically you must look at all $N$ bits. A quantum computer needs exactly $\lceil N/2\rceil$ queries: half as many, and never fewer.
+
+**How to get two bits with one question.** Deutsch's algorithm finds $x_1\oplus x_2$ with one query. Pair the bits, and add up the results.
+
+**Why not better? The polynomial method** (Beals and others, 1998). After $T$ queries, each amplitude is a polynomial of degree at most $T$ in the variables $x_1,\dots,x_N$: every query multiplies by a sign that depends on one $x_i$, and all the gates between are linear. So the *probability* of any output has degree at most $2T$. But parity needs degree $N$: its value changes whenever any single bit changes. Hence $2T\ge N$.
+
+| Problem on $N$ bits | Classical | Quantum |
+|---|---|---|
+| Is there a 1 at all? (search, Module 17) | $N$ | $\sim\sqrt N$ |
+| Parity | $N$ | $N/2$ |
+| Simon's problem (with a promise) | $\sim\sqrt N$ | $\sim\log N$ |
+
+The lesson: **exponential speed-ups need structure.** For functions without a promise, the quantum advantage in queries is never more than a power (at most the fourth).
+
+:::quiz single
+Why does the probability have degree $2T$ when the amplitudes have degree $T$?
+- [ ] Each query is made twice
+- [x] The probability is the squared magnitude of an amplitude
+- [ ] There are two registers
+- [ ] Because of the uncertainty principle
+> A product of two polynomials of degree $T$ has degree up to $2T$. That's where the factor ½ in $N/2$ comes from.
+:::
+
+:::exercise Parity with half the questions
+Write `parity(oracle, N)`. `oracle(i, j)` stands for **one** quantum query: it returns the final state of Deutsch's circuit for the bits $x_i$ and $x_j$, namely $\ket0$ (as a vector) if they're equal and $\ket1$ if not, up to a sign. If `j` is `None`, the state tells $x_i$ itself. Return the parity of all $N$ bits with at most $\lceil N/2\rceil$ calls. $N$ may be odd.
+
+```python starter
+import numpy as np
+
+def parity(oracle, N):
+    return sum(int(abs(oracle(i, None)[1]) > 0.5) for i in range(N)) % 2
+```
+
+```python solution
+import numpy as np
+
+def parity(oracle, N):
+    total = 0
+    for i in range(0, N, 2):
+        state = oracle(i, i + 1 if i + 1 < N else None)
+        total ^= int(abs(state[1]) ** 2 > 0.5)
+    return total
+```
+
+```python tests
+import numpy as np
+from qc import H, ket
+def make(x):
+    calls = []
+    def oracle(i, j):
+        calls.append(1)
+        b = 0 if j is None else x[j]
+        first, second = (b, x[i]) if j is None else (x[i], b)
+        return H @ np.diag([(-1.0) ** first, (-1.0) ** second]) @ H @ ket("0")
+    return oracle, calls
+rng = np.random.default_rng(2)
+right, few = True, True
+for N in (1, 2, 5, 8, 13):
+    for _ in range(6):
+        x = rng.integers(0, 2, N); o, calls = make(x)
+        right &= parity(o, N) == x.sum() % 2; few &= len(calls) <= (N + 1) // 2
+check(right, "the parity is right")
+check(few, "with at most ceil(N/2) queries")
+```
+
+**Line by line.** Step through the bits two at a time. One query gives $x_i\oplus x_{i+1}$ with certainty, because the state is $\pm\ket0$ or $\pm\ket1$. XOR is associative, so the XOR of the pairs is the parity of everything. If one bit is left over, it gets a query of its own.
+:::
+
+## This module on one page
+
+- An oracle for $f$ becomes a phase: $\ket x\to(-1)^{f(x)}\ket x$.
+- Hadamard, oracle, Hadamard: that sandwich is the core of all these algorithms.
+- Deutsch–Jozsa and Bernstein–Vazirani: one query is enough.
+- Simon: exponentially fewer queries, even against randomised classical algorithms.
+- All of them find a hidden structure of a group.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| "One query reads all values" | it reads one global property |
+| Deutsch–Jozsa is exponentially better in practice | a few random samples are enough classically |
+| Forgetting the cost of the oracle | every query is a circuit |
+
 ## Challenge questions
 
 **1.** Show that the Deutsch–Jozsa algorithm applied to a function that is *neither* constant nor balanced gives outcome $0^n$ with probability $(1 - 2w/2^n)^2$, where $w$ is the number of inputs with $f(x) = 1$.
@@ -437,3 +533,21 @@ plt.show()
 - **Non-abelian hidden subgroups.** Kuperberg's subexponential algorithm for the dihedral HSP ($2^{O(\sqrt{\log N})}$) bears on lattice problems and isogeny-based cryptography; better algorithms would have major cryptographic consequences.
 
 **Read next.** Nielsen and Chuang, Sections 1.4 and 5.4. Simon, "On the power of quantum computation", *SIAM J. Comput.* 26 (1997). Childs and van Dam, "Quantum algorithms for algebraic problems", *Rev. Mod. Phys.* 82 (2010).
+
+## Five books, one chapter
+
+:::merge
+all: Phase kickback, Hadamard sandwiches, and Simon as the bridge to Shor.
+gentle | separates query, communication and circuit complexity cleanly, and warns about the limits of quantum parallelism.
+wong | gives the problems descriptive names (constant or balanced, secret string, secret mask), and has parity as an example of a small gain (section 13.7 here).
+hidary | walks through the code line by line.
+nc | tells only Deutsch–Jozsa early on, and keeps the general theory for the hidden subgroup problem.
+differ: Names vary: Wong's "secret XOR mask" is Simon's problem. If you search for a topic in several books, look for the structure and not for the name.
+:::
+
+**Further reading on this topic**
+
+:::books
+dewolf | Chapters 2, 3 and 11 | Query algorithms and the polynomial method, free
+mermin | Chapter 2 | Bernstein–Vazirani explained in two ways
+:::

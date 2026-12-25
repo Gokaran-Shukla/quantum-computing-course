@@ -4,9 +4,19 @@ part: Part III · Quantum Algorithms
 focus: ★★★ Core
 time: 10 h
 summary: Feynman's original motivation, and still the most promising application. Exponentials of Pauli strings as circuits; product formulas (Lie–Trotter, Strang, Suzuki) and their commutator error bounds; randomised compilation with qDRIFT; linear combinations of unitaries, PREPARE/SELECT oracles and the Taylor-series method; qubitization and quantum signal processing with optimal query complexity; the no-fast-forwarding lower bound; and what resource estimates say about simulating molecules and materials. Project - a Trotterised quench of the transverse-field Ising chain, built from gates, with error scaling, gate counts and a comparison with the exact dynamics.
+tag: Let one quantum system imitate another: the original reason to build a quantum computer.
+first: 1,2,3
 ---
 
 "Nature isn't classical, dammit, and if you want to make a simulation of nature, you'd better make it quantum mechanical" (Feynman, 1981). Simulating the time evolution $e^{-iHt}$ of a quantum system takes exponential resources classically in general, but only polynomial resources on a quantum computer when $H$ is a sum of local terms (Lloyd 1996). This module covers the algorithms that make that true, from the simple product formulas you can run today to the asymptotically optimal methods of fault-tolerant quantum computing.
+
+:::start
+plain: You want to follow a recipe that says "stir and heat at the same time", but you have only one hand. So you stir a little, heat a little, stir a little … With small enough steps nobody tastes the difference. That's the Trotter formula.
+can: turn a Pauli string into a circuit
+can: simulate a spin chain with product formulas
+can: compare the costs of the main methods
+words: Hamiltonian, time evolution, Trotter formula, Pauli string, commutator, qubitization, linear combination of unitaries, block encoding
+:::
 
 ## 19.1 The problem
 
@@ -306,6 +316,98 @@ Which are correct?
 > As of 2026, no Hamiltonian simulation on hardware has beaten the best classical methods for a chemistry problem; the strongest claims of beyond-classical dynamics come from analog and digital simulations of spin models, where classical tensor-network methods keep catching up (Module 31).
 :::
 
+## 19.8 When the Hamiltonian changes with time
+
+A laser pulse, a slow ramp of a magnetic field, an adiabatic algorithm: in all of these $H(t)$ itself depends on time. The solution of the Schrödinger equation is then a *time-ordered* product,
+
+$$U(T) = \lim_{n\to\infty}e^{-iH(t_n)\delta}\cdots e^{-iH(t_2)\delta}\,e^{-iH(t_1)\delta},$$
+
+with later times on the left. The order matters, since $H(t)$ and $H(t')$ usually don't commute.
+
+**In practice:** cut the time into steps and keep $H$ constant in each. *Where* in the step you take $H$ makes a big difference:
+
+| Choice | Error of the whole evolution |
+|---|---|
+| at the beginning, $H(t_k)$ | $\propto\delta$ |
+| in the **middle**, $H(t_k+\delta/2)$ | $\propto\delta^2$ |
+
+The middle costs nothing extra. It's the first term of the *Magnus expansion*. Combined with a symmetric Trotter step inside each interval, the whole scheme stays of second order.
+
+There are also methods whose cost hardly depends on *how fast* $H$ varies: the truncated Dyson series, and qDRIFT with the norm integrated over time.
+
+:::quiz single
+For a slowly varying field you double the number of steps with the midpoint rule. What happens to the error?
+- [ ] It's halved
+- [x] It falls to about a quarter
+- [ ] It stays the same
+- [ ] It falls to a sixteenth
+> Second order: the error is proportional to $\delta^2$.
+:::
+
+:::exercise Beginning or middle?
+A qubit in a field that turns with time: $H(t) = \cos(t)\,X + \sin(t)\,Z$. Write `evolve(T, n, where)` with `where` equal to `"start"` or `"mid"`, returning the approximate $U(T)$ with $n$ steps. Then `order(where)`: the rounded exponent $k$ in error $\propto\delta^k$, from $n = 100$ and $n = 200$ at $T = 2$, compared with a very fine calculation.
+
+```python starter
+import numpy as np
+from scipy.linalg import expm
+from qc import X, Z
+
+def evolve(T, n, where):
+    return expm(-1j * T * (np.cos(T) * X + np.sin(T) * Z))
+
+def order(where):
+    return 0
+```
+
+```python solution
+import numpy as np
+from scipy.linalg import expm
+from qc import X, Z
+
+def evolve(T, n, where):
+    d = T / n
+    U = np.eye(2, dtype=complex)
+    for k in range(n):
+        t = (k + 0.5) * d if where == "mid" else k * d
+        U = expm(-1j * d * (np.cos(t) * X + np.sin(t) * Z)) @ U
+    return U
+
+def order(where):
+    exact = evolve(2, 4000, "mid")
+    e1, e2 = (np.linalg.norm(evolve(2, n, where) - exact, 2) for n in (100, 200))
+    return round(np.log2(e1 / e2))
+```
+
+```python tests
+import numpy as np
+from scipy.linalg import expm
+from qc import X, Y, is_unitary
+check(is_unitary(evolve(1.7, 13, "start")), "every step is unitary")
+G = Y / 2
+exact = expm(1j * 2 * G) @ expm(-1j * 2 * (X + G))
+check_close(evolve(2, 3000, "mid"), exact, "agrees with the exact solution in the rotating frame", tol=1e-5)
+check_close([order("start"), order("mid")], [1, 2], "first order at the start, second order in the middle")
+```
+
+**Line by line.** Each factor is multiplied from the left, so later times stand further left. The exact solution of the test uses $H(t) = e^{iGt}Xe^{-iGt}$ with $G = Y/2$: in the frame that turns along, the Hamiltonian is the constant $X + G$. That's the same trick as in Module 4, where a rotating field became a constant one.
+:::
+
+## This module on one page
+
+- $e^{-i(A+B)t}\ne e^{-iAt}e^{-iBt}$, unless $A$ and $B$ commute. The commutator controls the error.
+- First order: error $t^2/n$. Second order: $t^3/n^2$.
+- $e^{-i\theta P}$ for a Pauli string: basis change, CNOT ladder, $R_z$, and back.
+- LCU, qubitization and QSP reach the optimal cost in $t$ and $\epsilon$.
+- For real problems, commuting structure makes simple product formulas surprisingly good.
+
+**Common mistakes**
+
+| Mistake | Better |
+|---|---|
+| Simulating longer with the same number of steps | the error grows with $t$ |
+| "The newest method is always best" | constants matter for small systems |
+| Forgetting that you must measure at the end | the result isn't a wave function on paper |
+
 ## Challenge questions
 
 **1.** Show that $e^{-iA\delta}e^{-iB\delta} = e^{-i(A+B)\delta - \frac{\delta^2}{2}[A,B] + O(\delta^3)}$, and deduce the first-order Trotter error after $r$ steps.
@@ -409,3 +511,21 @@ for order in (1, 2):
 - **Early fault-tolerant algorithms** for energy estimation with a single ancilla and short circuits (Lin and Tong 2022; Ding and Lin 2023), designed for machines with hundreds of logical qubits.
 
 **Read next.** Lloyd, "Universal quantum simulators", *Science* 273 (1996). Childs, Su, Tran, Wiebe and Zhu, "Theory of Trotter error with commutator scaling", *PRX* 11, 011020 (2021). Low and Chuang, "Hamiltonian simulation by qubitization", *Quantum* 3, 163 (2019). Campbell, "Random compiler for fast Hamiltonian simulation", *PRL* 123, 070503 (2019).
+
+## Five books, one chapter
+
+:::merge
+all: Cut the evolution into simple pieces, control the error, and count the gates.
+nc | explains the principle and the first product formulas in its chapter on circuits.
+survey | compares all modern methods in one place, with their costs in $t$, $\epsilon$ and the number of terms.
+gentle | names simulation as an application that may matter more than factoring.
+hidary | uses it as preparation for chemistry and optimisation.
+differ: Nielsen and Chuang (2000) know only product formulas. Everything about linear combinations, qubitization and signal processing is newer. For this module the survey is the more useful book.
+:::
+
+**Further reading on this topic**
+
+:::books
+linlin | Chapters 5 and 7 | Trotter methods, block encodings and qubitization, with proofs
+childs | Part on simulation | From product formulas to quantum signal processing
+:::
